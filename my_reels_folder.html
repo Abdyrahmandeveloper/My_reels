@@ -1,0 +1,311 @@
+<!DOCTYPE html><html lang="en" class="dark"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Instagram Folders — ReelVault</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'accent': '#38BDF8',
+        'on-accent': '#001E2C',
+        'light-primary': '#00668A',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#38BDF8',
+        'light-on-primary-container': '#004965',
+        'light-secondary': '#3B6379',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#BDE5FF',
+        'light-on-secondary-container': '#40677E',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-background': '#F5FAFF',
+        'light-on-background': '#171C20',
+        'light-surface': '#F5FAFF',
+        'light-surface-container-low': '#EFF4F9',
+        'light-surface-container': '#EAEEF3',
+        'light-surface-container-high': '#E4E9EE',
+        'light-on-surface': '#171C20',
+        'light-on-surface-variant': '#3E484F',
+        'light-outline': '#6E7980',
+        'light-outline-variant': '#BDC8D1',
+        'dark-primary': '#8ED5FF',
+        'dark-on-primary': '#00354A',
+        'dark-primary-container': '#38BDF8',
+        'dark-on-primary-container': '#004965',
+        'dark-secondary': '#A4CCE6',
+        'dark-on-secondary': '#023449',
+        'dark-secondary-container': '#214B61',
+        'dark-on-secondary-container': '#92BAD4',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-background': '#0B0D10',
+        'dark-on-background': '#F1F5F9',
+        'dark-surface': '#0B0D10',
+        'dark-surface-container-lowest': '#07090B',
+        'dark-surface-container-low': '#0F1216',
+        'dark-surface-container': '#12161C',
+        'dark-surface-container-high': '#1B2028',
+        'dark-surface-container-highest': '#252B34',
+        'dark-on-surface': '#F1F5F9',
+        'dark-on-surface-variant': '#94A3B8',
+        'dark-outline': '#64748B',
+        'dark-outline-variant': '#2A313C',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '10px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'page-margin': '16px',
+      },
+      fontFamily: {
+        'headline': ['"Alatsi"', 'sans-serif'],
+        'title': ['"Instrument Sans"', 'sans-serif'],
+        'body': ['"Instrument Sans"', 'sans-serif'],
+        'label': ['"Instrument Sans"', 'sans-serif'],
+        'mono': ['"Spline Sans Mono"', 'monospace'],
+      },
+      fontSize: {
+        'headline-lg': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '400' }],
+        'headline-md': ['22px', { lineHeight: '28px', letterSpacing: '-0.15px', fontWeight: '400' }],
+        'title-lg': ['18px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['15px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '240ms',
+        'surface-exit': '160ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Alatsi&amp;family=Instrument+Sans:wght@400;500;600;700&amp;family=Spline+Sans+Mono:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+  </style>
+</head>
+<body class="bg-dark-surface text-dark-on-surface font-body antialiased selection:bg-accent selection:text-on-accent">
+
+  <!-- Instagram Folders Mobile Container -->
+  <main class="relative w-full max-w-[430px] mx-auto min-h-[884px] bg-dark-surface overflow-hidden flex flex-col justify-between" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Top Header & Filter Strip -->
+    <header class="relative z-20 pt-gutter-lg px-gutter-lg pb-gutter-md bg-dark-surface flex flex-col gap-gutter-md">
+      <div class="flex items-center justify-between gap-gutter-sm">
+        <div class="flex items-baseline gap-gutter-sm">
+          <h1 data-design-text-token="headline-md" class="font-headline text-headline-md text-dark-on-surface">Folders</h1>
+          <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-dark-on-surface-variant tabular-nums">148 clips</span>
+        </div>
+
+        <div class="flex items-center gap-gutter-lg">
+          <button type="button" aria-label="Toggle grid or list view" class="inline-flex items-center justify-center text-dark-on-surface hover:opacity-80 active:scale-95 transition-transform duration-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent">
+            <span class="material-symbols-outlined text-[24px]" aria-hidden="true">grid_view</span>
+          </button>
+          <button type="button" aria-label="Sort folders" class="inline-flex items-center justify-center text-dark-on-surface hover:opacity-80 active:scale-95 transition-transform duration-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent">
+            <span class="material-symbols-outlined text-[24px]" aria-hidden="true">swap_vert</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Folder Filter Pills -->
+      <nav aria-label="Folder filter modes" class="flex items-center gap-gutter-sm overflow-x-auto no-scrollbar">
+        <button data-folder-filter="all" aria-pressed="true" type="button" class="folder-pill inline-flex items-center px-gutter-md py-gutter-xs rounded-full bg-dark-on-surface text-dark-surface transition-colors duration-state-change shrink-0">
+          <span data-design-text-token="label-md" class="font-label text-label-md whitespace-nowrap">All Folders</span>
+        </button>
+        <button data-folder-filter="recent" aria-pressed="false" type="button" class="folder-pill inline-flex items-center px-gutter-md py-gutter-xs rounded-full bg-dark-surface-container-high text-dark-on-surface border border-dark-outline-variant/50 transition-colors duration-state-change shrink-0">
+          <span data-design-text-token="label-md" class="font-label text-label-md whitespace-nowrap">Recently Updated</span>
+        </button>
+        <button data-folder-filter="largest" aria-pressed="false" type="button" class="folder-pill inline-flex items-center px-gutter-md py-gutter-xs rounded-full bg-dark-surface-container-high text-dark-on-surface border border-dark-outline-variant/50 transition-colors duration-state-change shrink-0">
+          <span data-design-text-token="label-md" class="font-label text-label-md whitespace-nowrap">Most Clips</span>
+        </button>
+      </nav>
+    </header>
+
+    <!-- 2-Column Instagram-Style Folder Album Grid -->
+    <section aria-label="Local video folders" class="flex-1 px-gutter-lg pb-gutter-xl bg-dark-surface">
+      <div class="grid grid-cols-2 gap-gutter-md">
+
+        <!-- Folder Card 1: All Videos (Active) -->
+        <button type="button" class="group flex flex-col gap-gutter-sm text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent">
+          <div class="relative w-full aspect-square rounded-lg overflow-hidden bg-dark-surface-container border border-accent/70">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrAJHzs4fFYUZBP13kJMtMcz63iLvvZCbDFjATO8lt0V46BF67fjuUwl3xVPi3otZXRMH-bUmdzLqPLixWLDYyYoEwh4W2lszVnV6MILJxc6otkATjonZtQtaOLY04Rt10NOp27JVjNTxWFr0fIevEJ4hLlrg926LfvCfK35hOh51IqLJeknvTce0REgfhSJMBozUCJtY-uqilYRrOw6zFxOTB12Z21P1U4Zr4KIi3i0NWhbhRlDFCFiDo7hkQ" alt="All Videos cover" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-state-change">
+            <div class="absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-dark-surface/90 to-transparent pointer-events-none"></div>
+            <span class="absolute top-gutter-sm left-gutter-sm px-gutter-sm py-gutter-xs rounded-full bg-accent text-on-accent font-label text-label-sm" data-design-text-token="label-sm">
+              Active
+            </span>
+            <span class="absolute bottom-gutter-sm right-gutter-sm w-8 h-8 rounded-full bg-dark-surface/80 backdrop-blur-md flex items-center justify-center text-dark-on-surface">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">play_arrow</span>
+            </span>
+          </div>
+          <div class="flex flex-col gap-gutter-xs min-w-0">
+            <span data-design-text-token="title-md" class="font-body text-title-md text-dark-on-surface truncate">All Videos</span>
+            <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-dark-on-surface-variant tabular-nums">148 clips · 1.8 GB</span>
+          </div>
+        </button>
+
+        <!-- Folder Card 2: Camera -->
+        <button type="button" class="group flex flex-col gap-gutter-sm text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent">
+          <div class="relative w-full aspect-square rounded-lg overflow-hidden bg-dark-surface-container border border-dark-outline-variant/50">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrCbLMYl5H4ZPKrTiikmKkhnaZq5fKRpdPEcDaXx_xZN2ghbLP7ucNU9hqAohg3JBsxnkGP934eoBHCjz8F9zY-WIrmCicSqwgV2RWoRDcZZQjPJwSAOToPwzi6Q5jOh7RWBVrerlnyXtKHsGQ4JzRNPs7XWr2vJddq7BTl-tgMdh5aj5WvoJFlwYdT-whb2HCvUnv-pw7OVg3bqdN1aEoU0cty_e4pJ5YE3n6SxnUezrBfgIei1fw" alt="Camera folder cover" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-state-change">
+            <div class="absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-dark-surface/90 to-transparent pointer-events-none"></div>
+            <span class="absolute bottom-gutter-sm right-gutter-sm w-8 h-8 rounded-full bg-dark-surface/80 backdrop-blur-md flex items-center justify-center text-dark-on-surface">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">play_arrow</span>
+            </span>
+          </div>
+          <div class="flex flex-col gap-gutter-xs min-w-0">
+            <span data-design-text-token="title-md" class="font-body text-title-md text-dark-on-surface truncate">Camera</span>
+            <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-dark-on-surface-variant tabular-nums">64 clips · 920 MB</span>
+          </div>
+        </button>
+
+        <!-- Folder Card 3: Trips -->
+        <button type="button" class="group flex flex-col gap-gutter-sm text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent">
+          <div class="relative w-full aspect-square rounded-lg overflow-hidden bg-dark-surface-container border border-dark-outline-variant/50">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrCON37EBRYSdznQYKkdf9Fxv3vp5RTNI6pMy2C3ploGtoucub9Q-PysyKA8SvtwfseUpWX9ty_Un7kraPnMNRe3W2odkiGDpaLsfmUIPrSjXdj_Jr5f_w03VRM5MAE06eB5oJkbCtH7CA7Y5ywKCFI23yCiKpw2N0PigfKGcLB5gfuIcmTa-H3FkkbDSfNFtD-A1EJ0_TkK0Ky2zQqW_94ap9eGRvEPR7WK8rrA405m-WcSsg6t" alt="Trips folder cover" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-state-change">
+            <div class="absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-dark-surface/90 to-transparent pointer-events-none"></div>
+            <span class="absolute bottom-gutter-sm right-gutter-sm w-8 h-8 rounded-full bg-dark-surface/80 backdrop-blur-md flex items-center justify-center text-dark-on-surface">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">play_arrow</span>
+            </span>
+          </div>
+          <div class="flex flex-col gap-gutter-xs min-w-0">
+            <span data-design-text-token="title-md" class="font-body text-title-md text-dark-on-surface truncate">Trips</span>
+            <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-dark-on-surface-variant tabular-nums">37 clips · 540 MB</span>
+          </div>
+        </button>
+
+        <!-- Folder Card 4: Screen Recordings -->
+        <button type="button" class="group flex flex-col gap-gutter-sm text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent">
+          <div class="relative w-full aspect-square rounded-lg overflow-hidden bg-dark-surface-container border border-dark-outline-variant/50">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrBUl9YUHsnIJD8xWyMTK0f6Wb_MwJET8wJYZud8cdrK5XXuYB7FDuRBGeaQFfySq-1_HuUh9ngggJq6ttXQIlX_NpL3mINyNN3C59tGSfRw4lKwTY4xSMzUjGBwnYHc6U4sEcuuVBHfA40JeC5eOz-Ib5dJ0hVKOlqalKO26Pqr3Su-ArQwakqx5Qt6lAd3gx9lUIUWs0J7cPndmkSRRpIOifqbkutvcbW1R358NnJWCMxYEBzTm8Tup35Hp9byUp1V" alt="Screen Recordings folder cover" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-state-change">
+            <div class="absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-dark-surface/90 to-transparent pointer-events-none"></div>
+            <span class="absolute bottom-gutter-sm right-gutter-sm w-8 h-8 rounded-full bg-dark-surface/80 backdrop-blur-md flex items-center justify-center text-dark-on-surface">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">play_arrow</span>
+            </span>
+          </div>
+          <div class="flex flex-col gap-gutter-xs min-w-0">
+            <span data-design-text-token="title-md" class="font-body text-title-md text-dark-on-surface truncate">Screen Recordings</span>
+            <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-dark-on-surface-variant tabular-nums">29 clips · 215 MB</span>
+          </div>
+        </button>
+
+        <!-- Folder Card 5: Downloads -->
+        <button type="button" class="group flex flex-col gap-gutter-sm text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent">
+          <div class="relative w-full aspect-square rounded-lg overflow-hidden bg-dark-surface-container border border-dark-outline-variant/50">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrD-BJMAwEFZOTDHWQ9LQJlBi4h-YbhOjgVZM3NtpWLRnmEnMhe6ZNIhn1rcTjgfK86mLXxfjnDavKBfE4bIgiP6zz273DNGzBhlLnys9ABJ84xO-Y4gw5OyUj54J9TpNDHedxSq5L-JVWsXCQ0nwnxAfrDlq87_XpKtjK1UET5euvjcDufI-3FBvqym1L3RL6boVyzpd_31-E4E1fhAHEv3N_VmHURBGcRe3w9weue3QB6cNEAUoqsosg" alt="Downloads folder cover" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-state-change">
+            <div class="absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-dark-surface/90 to-transparent pointer-events-none"></div>
+            <span class="absolute bottom-gutter-sm right-gutter-sm w-8 h-8 rounded-full bg-dark-surface/80 backdrop-blur-md flex items-center justify-center text-dark-on-surface">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">play_arrow</span>
+            </span>
+          </div>
+          <div class="flex flex-col gap-gutter-xs min-w-0">
+            <span data-design-text-token="title-md" class="font-body text-title-md text-dark-on-surface truncate">Downloads</span>
+            <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-dark-on-surface-variant tabular-nums">18 clips · 165 MB</span>
+          </div>
+        </button>
+
+        <!-- Folder Card 6: Liked Clips -->
+        <button type="button" class="group flex flex-col gap-gutter-sm text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent">
+          <div class="relative w-full aspect-square rounded-lg overflow-hidden bg-dark-surface-container border border-dark-outline-variant/50">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrB7V7dGN7skK7oHh8HJC6KzGukeggHdNfFyEmwk3FVtzROyJpXDL6SqSd1w4lJniNoQl1DuZ5dG6zch1I5CSZ6oRPuPxityg5XK9cjgP-ox8gcfPwqy5wqx1qMEs6MtC5e_bikSvIfqzvSxq8osG_rUAfV1G4u1n_E5eMCR2mlCEXlmRTNsXS7tfyWBvIcn17hlHd1zMaQlsetmf2KSv_1MQlL5NKKPW6lE2PKzVT0R4QLW1SpvOAUdXdO6aA" alt="Liked Clips folder cover" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-state-change">
+            <div class="absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-dark-surface/90 to-transparent pointer-events-none"></div>
+            <span class="absolute top-gutter-sm left-gutter-sm w-7 h-7 rounded-full bg-dark-surface/80 backdrop-blur-md flex items-center justify-center text-dark-error">
+              <span class="material-symbols-outlined text-[16px]" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">favorite</span>
+            </span>
+            <span class="absolute bottom-gutter-sm right-gutter-sm w-8 h-8 rounded-full bg-dark-surface/80 backdrop-blur-md flex items-center justify-center text-dark-on-surface">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">play_arrow</span>
+            </span>
+          </div>
+          <div class="flex flex-col gap-gutter-xs min-w-0">
+            <span data-design-text-token="title-md" class="font-body text-title-md text-dark-on-surface truncate">Liked Clips</span>
+            <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-dark-on-surface-variant tabular-nums">12 clips · 142 MB</span>
+          </div>
+        </button>
+
+      </div>
+    </section>
+
+    <!-- Classic Instagram Dark Bottom Navigation Bar (Exact Shell Parity, Folders Active) -->
+    <nav aria-label="Primary navigation" class="relative z-20 bg-dark-surface border-t border-dark-outline-variant/40 px-gutter-xl py-gutter-md flex items-center justify-between">
+      <button type="button" aria-label="Home" class="text-dark-on-surface-variant hover:text-dark-on-surface transition-colors duration-state-change">
+        <span class="material-symbols-outlined text-[26px]" aria-hidden="true">home</span>
+      </button>
+      <button type="button" aria-label="Search" class="text-dark-on-surface-variant hover:text-dark-on-surface transition-colors duration-state-change">
+        <span class="material-symbols-outlined text-[26px]" aria-hidden="true">search</span>
+      </button>
+      <button id="ig-nav-folders-btn" type="button" aria-label="Folders" aria-current="page" class="text-dark-on-surface">
+        <span class="material-symbols-outlined text-[26px]" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">folder_open</span>
+      </button>
+      <button type="button" aria-label="Reels Feed" class="text-dark-on-surface-variant hover:text-dark-on-surface transition-colors duration-state-change">
+        <span class="material-symbols-outlined text-[26px]" aria-hidden="true">movie</span>
+      </button>
+      <button type="button" aria-label="Saved Clips" class="text-dark-on-surface-variant hover:text-dark-on-surface transition-colors duration-state-change">
+        <span class="material-symbols-outlined text-[26px]" aria-hidden="true">bookmarks</span>
+      </button>
+    </nav>
+
+  </main>
+
+  <script>
+    (function () {
+      const pills = document.querySelectorAll('.folder-pill');
+      pills.forEach((pill) => {
+        pill.addEventListener('click', () => {
+          pills.forEach((p) => {
+            p.setAttribute('aria-pressed', 'false');
+            p.classList.remove('bg-dark-on-surface', 'text-dark-surface');
+            p.classList.add('bg-dark-surface-container-high', 'text-dark-on-surface', 'border', 'border-dark-outline-variant/50');
+          });
+          pill.setAttribute('aria-pressed', 'true');
+          pill.classList.remove('bg-dark-surface-container-high', 'text-dark-on-surface', 'border', 'border-dark-outline-variant/50');
+          pill.classList.add('bg-dark-on-surface', 'text-dark-surface');
+        });
+      });
+    })();
+  </script>
+
+
+</body></html>
