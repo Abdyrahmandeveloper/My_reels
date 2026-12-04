@@ -47,7 +47,14 @@ class GalleryRepository {
         ),
       );
 
-      final permission = await PhotoManager.requestPermissionExtend();
+      final permission = await PhotoManager.requestPermissionExtend(
+        requestOption: const PermissionRequestOption(
+          androidPermission: AndroidPermission(
+            type: RequestType.video,
+            mediaLocation: false,
+          ),
+        ),
+      );
       if (!permission.hasAccess) {
         return GalleryLoadResult(
           permission: permission.isLimited

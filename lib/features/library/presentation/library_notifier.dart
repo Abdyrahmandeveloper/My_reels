@@ -111,7 +111,7 @@ final class LibraryNotifier extends Notifier<LibraryState> {
   /// Lets the user pick additional albums when only limited access was given.
   Future<void> requestMore() async {
     try {
-      await PhotoManager.presentLimited();
+      await PhotoManager.presentLimited(type: RequestType.video);
     } catch (_) {
       // The platform picker may be unavailable; rescanning still works.
     }
