@@ -5,6 +5,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:my_reels/core/icons/material_symbols.dart';
 import 'package:my_reels/features/folders/domain/folders_models.dart';
 import 'package:my_reels/features/folders/presentation/folders_notifier.dart';
+import 'package:my_reels/features/library/presentation/widgets/media_thumbnail.dart';
+import 'package:my_reels/features/reels_feed/presentation/reels_feed_notifier.dart';
 import 'package:my_reels/theme/reel_vault_tokens.dart';
 
 class FoldersAlbumGrid extends ConsumerWidget {
@@ -12,8 +14,23 @@ class FoldersAlbumGrid extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final folderCount =
-        ref.watch(foldersNotifierProvider.select((s) => s.folders.length));
+    final folders = ref.watch(
+      foldersNotifierProvider.select((s) => s.folders),
+    );
+
+    if (folders.isEmpty) {
+      return Padding(
+        padding: const EdgeInsets.all(ReelVaultTokens.section),
+        child: Center(
+          child: Text(
+            'No video folders found yet.',
+            style: ReelVaultTypography.bodyMd.copyWith(
+              color: context.tokens.onSurfaceVariant,
+            ),
+          ),
+        ),
+      );
+    }
 
     return CustomScrollView(
       slivers: [
@@ -32,7 +49,7 @@ class FoldersAlbumGrid extends ConsumerWidget {
               final tileHeight = tileWidth + 50;
 
               return SliverGrid.builder(
-                itemCount: folderCount,
+                itemCount: folders.length,
                 gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                   crossAxisCount: 2,
                   crossAxisSpacing: spacing,
@@ -57,17 +74,23 @@ class _FolderAlbumCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tokens = context.tokens;
-    final folder =
-        ref.watch(foldersNotifierProvider.select((s) => s.folders[index]));
+    final folders = ref.watch(
+      foldersNotifierProvider.select((s) => s.folders),
+    );
+    if (folders.isEmpty) return const SizedBox.shrink();
+    final folder = folders[index < folders.length ? index : folders.length - 1];
+    final activeFolderId = ref.watch(
+      reelsFeedNotifierProvider.select((state) => state.folderId),
+    );
+    final isActive = activeFolderId == folder.id;
 
     return Semantics(
       button: true,
       label: '${folder.name} folder',
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: () => ref
-            .read(foldersNotifierProvider.notifier)
-            .selectActiveFolder(folder.id),
+        onTap: () =>
+            ref.read(foldersNotifierProvider.notifier).openFolder(folder.id),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
@@ -77,10 +100,9 @@ class _FolderAlbumCard extends ConsumerWidget {
               child: DecoratedBox(
                 decoration: BoxDecoration(
                   color: tokens.surfaceContainer,
-                  borderRadius:
-                      BorderRadius.circular(ReelVaultTokens.radiusLg),
+                  borderRadius: BorderRadius.circular(ReelVaultTokens.radiusLg),
                   border: Border.all(
-                    color: folder.isActive
+                    color: isActive
                         ? tokens.accent.withValues(alpha: 0.7)
                         : tokens.outlineVariant.withValues(alpha: 0.5),
                     width: 1,
@@ -89,9 +111,13 @@ class _FolderAlbumCard extends ConsumerWidget {
                 child: Padding(
                   padding: const EdgeInsets.all(1),
                   child: ClipRRect(
-                    borderRadius:
-                        BorderRadius.circular(ReelVaultTokens.radiusLg - 1),
-                    child: _FolderCoverStack(folder: folder),
+                    borderRadius: BorderRadius.circular(
+                      ReelVaultTokens.radiusLg - 1,
+                    ),
+                    child: _FolderCoverStack(
+                      folder: folder,
+                      isActive: isActive,
+                    ),
                   ),
                 ),
               ),
@@ -120,9 +146,10 @@ class _FolderAlbumCard extends ConsumerWidget {
 }
 
 class _FolderCoverStack extends StatelessWidget {
-  const _FolderCoverStack({required this.folder});
+  const _FolderCoverStack({required this.folder, required this.isActive});
 
   final FolderAlbum folder;
+  final bool isActive;
 
   @override
   Widget build(BuildContext context) {
@@ -131,11 +158,7 @@ class _FolderCoverStack extends StatelessWidget {
     return Stack(
       fit: StackFit.expand,
       children: [
-        Image.asset(
-          folder.coverAsset,
-          fit: BoxFit.cover,
-          cacheWidth: 512,
-        ),
+        MediaThumbnail(image: folder.cover, decodeSize: 512),
         Positioned(
           left: 0,
           right: 0,
@@ -156,15 +179,14 @@ class _FolderCoverStack extends StatelessWidget {
             ),
           ),
         ),
-        if (folder.isActive)
+        if (isActive)
           Positioned(
             top: ReelVaultTokens.gutterSm,
             left: ReelVaultTokens.gutterSm,
             child: DecoratedBox(
               decoration: BoxDecoration(
                 color: tokens.accent,
-                borderRadius:
-                    BorderRadius.circular(ReelVaultTokens.radiusFull),
+                borderRadius: BorderRadius.circular(ReelVaultTokens.radiusFull),
               ),
               child: Padding(
                 padding: const EdgeInsets.symmetric(

@@ -1,0 +1,155 @@
+import 'dart:math' as math;
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:my_reels/features/library/domain/gallery_models.dart';
+import 'package:my_reels/features/library/presentation/interactions_notifier.dart';
+import 'package:my_reels/features/library/presentation/library_notifier.dart';
+import 'package:my_reels/features/library/presentation/library_prefs_notifier.dart';
+import 'package:my_reels/features/reels_feed/domain/reels_feed_models.dart';
+
+final class ReelsFeedNotifier extends Notifier<ReelsFeedState> {
+  int _seedCounter = 0;
+
+  @override
+  ReelsFeedState build() {
+    return ReelsFeedState(shuffleSeed: _nextSeed());
+  }
+
+  int _nextSeed() {
+    _seedCounter++;
+    return (DateTime.now().microsecondsSinceEpoch ~/ 7) +
+        _seedCounter * 7919 +
+        math.Random().nextInt(1 << 20);
+  }
+
+  /// Regenerates the order every time Shuffle is picked, so it is a real
+  /// reshuffle instead of the same "random" sequence.
+  void selectSortMode(ReelsSortMode mode) {
+    if (mode == ReelsSortMode.shuffle) {
+      state = state.copyWith(sortMode: mode, shuffleSeed: _nextSeed());
+      return;
+    }
+    if (state.sortMode == mode) return;
+    state = state.copyWith(sortMode: mode);
+  }
+
+  void reshuffle() {
+    state = state.copyWith(
+      sortMode: ReelsSortMode.shuffle,
+      shuffleSeed: _nextSeed(),
+    );
+  }
+
+  void openFolder(String folderId, {bool shuffle = false}) {
+    state = state.copyWith(
+      folderId: folderId,
+      sortMode: shuffle ? ReelsSortMode.shuffle : state.sortMode,
+      shuffleSeed: shuffle ? _nextSeed() : null,
+      focusedClipId: null,
+    );
+  }
+
+  void showAllVideos({bool shuffle = false}) {
+    state = state.copyWith(
+      folderId: null,
+      sortMode: shuffle ? ReelsSortMode.shuffle : state.sortMode,
+      shuffleSeed: shuffle ? _nextSeed() : null,
+      focusedClipId: null,
+    );
+  }
+
+  /// Opens [clipId] and scrolls the feed to it. Keeps the current album scope
+  /// unless [folderId] is provided.
+  void focusClip(String clipId, {String? folderId}) {
+    state = state.copyWith(
+      focusedClipId: clipId,
+      folderId: folderId ?? state.folderId,
+    );
+  }
+
+  void clearFocusedClip() {
+    if (state.focusedClipId == null) return;
+    state = state.copyWith(focusedClipId: null);
+  }
+}
+
+final reelsFeedNotifierProvider =
+    NotifierProvider<ReelsFeedNotifier, ReelsFeedState>(ReelsFeedNotifier.new);
+
+/// The actual playable feed: device videos filtered by the selected album,
+/// ordered by the selected mode and merged with this session's likes/saves.
+final reelsClipsProvider = Provider<List<ReelClipItem>>((ref) {
+  final library = ref.watch(libraryProvider.select((s) => s.library));
+  if (library == null) return const [];
+
+  final feed = ref.watch(reelsFeedNotifierProvider);
+  final interactions = ref.watch(interactionsProvider);
+  final prefs = ref.watch(libraryPrefsProvider);
+
+  final scope = feed.folderId ?? 'all';
+  final source = [
+    for (final video in library.videosIn(
+      scope,
+      likedIds: interactions.likedIds,
+      savedIds: interactions.savedIds,
+    ))
+      if (!interactions.isHidden(video.id) &&
+          video.folderIds.any(prefs.isVisible))
+        video,
+  ];
+
+  final ordered = switch (feed.sortMode) {
+    ReelsSortMode.newest => sortGalleryVideos(source, newestFirst: true),
+    ReelsSortMode.oldest => sortGalleryVideos(source, newestFirst: false),
+    ReelsSortMode.shuffle => trueShuffle(source, seed: feed.shuffleSeed),
+  };
+
+  return List<ReelClipItem>.unmodifiable([
+    for (final video in ordered)
+      buildReelClip(video, library, interactions, scope: scope),
+  ]);
+});
+
+ReelClipItem buildReelClip(
+  GalleryVideo video,
+  GalleryLibrary library,
+  InteractionsState interactions, {
+  String? scope,
+}) {
+  final folderId = scope == null || scope == 'all' || scope == 'liked' || scope == 'saved'
+      ? video.folderIds.firstOrNull ?? 'all'
+      : scope;
+  final folder = library.folderById(folderId);
+  final avatar = folder?.cover?.thumbnail ?? video.thumbnail;
+
+  return ReelClipItem(
+    video: video,
+    folderId: folderId,
+    folderName: folder?.name ?? video.folderName,
+    folderPath: folder?.path ?? video.folderPath,
+    folderAvatar: avatar,
+    fileName: interactions.displayName(video.id, video.fileName),
+    hashtags: interactions.tagsFor(video.id),
+    isLiked: interactions.isLiked(video.id),
+    isSaved: interactions.isSaved(video.id),
+    isMuted: interactions.isMuted(video.id),
+  );
+}
+
+final reelsScopeTitleProvider = Provider<String>((ref) {
+  final folderId = ref.watch(
+    reelsFeedNotifierProvider.select((state) => state.folderId),
+  );
+  final folders = ref.watch(galleryFoldersProvider);
+  if (folderId == null) return 'All Videos';
+  if (folderId == 'liked') return 'Liked Clips';
+  if (folderId == 'saved') return 'Saved Clips';
+  for (final folder in folders) {
+    if (folder.id == folderId) return folder.name;
+  }
+  return 'All Videos';
+});
+
+final reelsScopeCountProvider = Provider<int>((ref) {
+  return ref.watch(reelsClipsProvider).length;
+});

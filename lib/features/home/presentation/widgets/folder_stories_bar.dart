@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:my_reels/core/icons/material_symbols.dart';
 import 'package:my_reels/features/home/domain/home_models.dart';
 import 'package:my_reels/features/home/presentation/home_notifier.dart';
+import 'package:my_reels/features/library/presentation/widgets/media_thumbnail.dart';
+import 'package:my_reels/features/story_viewer/presentation/story_viewer_screen.dart';
 import 'package:my_reels/theme/reel_vault_tokens.dart';
 
 class FolderStoriesBar extends ConsumerWidget {
@@ -11,21 +13,20 @@ class FolderStoriesBar extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tokens = context.tokens;
-    final stories = ref.watch(homeNotifierProvider.select((s) => s.stories));
-    final selectedStoryId =
-        ref.watch(homeNotifierProvider.select((s) => s.selectedStoryId));
+    final stories = ref.watch(homeStoriesProvider);
+    final selectedStoryId = ref.watch(
+      homeNotifierProvider.select((s) => s.selectedStoryId),
+    );
+
+    if (stories.isEmpty) return const SizedBox.shrink();
 
     return DecoratedBox(
       decoration: BoxDecoration(
         color: tokens.surface,
-        border: Border(
-          bottom: BorderSide(color: tokens.divider, width: 1),
-        ),
+        border: Border(bottom: BorderSide(color: tokens.divider, width: 1)),
       ),
       child: Padding(
-        padding: const EdgeInsets.symmetric(
-          vertical: ReelVaultTokens.gutterMd,
-        ),
+        padding: const EdgeInsets.symmetric(vertical: ReelVaultTokens.gutterMd),
         child: SizedBox(
           height: 84,
           child: ListView.separated(
@@ -42,9 +43,10 @@ class FolderStoriesBar extends ConsumerWidget {
               return _FolderStoryItem(
                 story: story,
                 isSelected: isSelected,
-                onTap: () => ref
-                    .read(homeNotifierProvider.notifier)
-                    .selectStory(story.id),
+                onTap: () {
+                  ref.read(homeNotifierProvider.notifier).selectStory(story.id);
+                  StoryViewerScreen.open(ref, context, folderId: story.id);
+                },
               );
             },
           ),
@@ -73,15 +75,17 @@ class _FolderStoryItem extends StatelessWidget {
       StoryRingTone.primary => tokens.primary.withValues(alpha: 0.7),
       StoryRingTone.subtle => tokens.outlineVariant,
     };
-    final Color outerBg =
-        story.usesLibraryIcon ? tokens.surfaceContainer : tokens.surface;
-    final Color labelColor =
-        isSelected ? tokens.onSurface : tokens.onSurfaceVariant;
+    final Color outerBg = story.usesLibraryIcon
+        ? tokens.surfaceContainer
+        : tokens.surface;
+    final Color labelColor = isSelected
+        ? tokens.onSurface
+        : tokens.onSurfaceVariant;
 
     return Semantics(
       button: true,
       selected: isSelected,
-      label: '${story.label} folder',
+      label: '${story.label} folder story, ${story.clipCount} clips',
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
@@ -100,7 +104,7 @@ class _FolderStoryItem extends StatelessWidget {
                   width: 2,
                 ),
               ),
-              child: story.usesLibraryIcon
+              child: story.usesLibraryIcon || story.cover == null
                   ? DecoratedBox(
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
@@ -115,11 +119,9 @@ class _FolderStoryItem extends StatelessWidget {
                       ),
                     )
                   : ClipOval(
-                      child: Image.asset(
-                        story.imageAsset!,
-                        fit: BoxFit.cover,
-                        cacheWidth: 168,
-                        cacheHeight: 168,
+                      child: MediaThumbnail(
+                        image: story.cover!,
+                        decodeSize: 168,
                       ),
                     ),
             ),

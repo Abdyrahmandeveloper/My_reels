@@ -8,7 +8,9 @@ plugins {
 android {
     namespace = "com.example.my_reels"
     compileSdk = flutter.compileSdkVersion
-    ndkVersion = flutter.ndkVersion
+    // Pin to an NDK that is actually installed locally; Flutter's default
+    // 28.2 copy on this machine is incomplete.
+    ndkVersion = "27.0.12077973"
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

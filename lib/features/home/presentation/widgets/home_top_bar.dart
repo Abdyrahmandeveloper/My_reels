@@ -8,11 +8,13 @@ class HomeTopBar extends StatelessWidget {
     this.onTitleTap,
     this.onFavoritesTap,
     this.onFilterTap,
+    this.onSettingsTap,
   });
 
   final VoidCallback? onTitleTap;
   final VoidCallback? onFavoritesTap;
   final VoidCallback? onFilterTap;
+  final VoidCallback? onSettingsTap;
 
   @override
   Widget build(BuildContext context) {
@@ -64,6 +66,16 @@ class HomeTopBar extends StatelessWidget {
                   onTap: onFilterTap,
                   child: Icon(
                     MaterialSymbols.tune,
+                    size: 24,
+                    color: tokens.onSurface,
+                  ),
+                ),
+                const SizedBox(width: ReelVaultTokens.gutterLg),
+                _ScaleTapButton(
+                  semanticLabel: 'Settings',
+                  onTap: onSettingsTap,
+                  child: Icon(
+                    MaterialSymbols.settings,
                     size: 24,
                     color: tokens.onSurface,
                   ),

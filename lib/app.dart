@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:my_reels/app_shell.dart';
+import 'package:my_reels/features/library/presentation/gallery_loading_screen.dart';
 import 'package:my_reels/theme/app_theme.dart';
 
 class MyReelsApp extends StatelessWidget {
@@ -11,7 +11,7 @@ class MyReelsApp extends StatelessWidget {
       title: 'My Reels',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.dark(),
-      home: const AppShell(),
+      home: const GalleryLoadingScreen(),
     );
   }
 }

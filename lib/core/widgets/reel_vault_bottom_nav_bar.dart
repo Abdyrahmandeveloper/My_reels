@@ -15,9 +15,7 @@ class ReelVaultBottomNavBar extends ConsumerWidget {
     return DecoratedBox(
       decoration: BoxDecoration(
         color: tokens.surface,
-        border: Border(
-          top: BorderSide(color: tokens.divider, width: 1),
-        ),
+        border: Border(top: BorderSide(color: tokens.divider, width: 1)),
       ),
       child: Padding(
         padding: const EdgeInsets.symmetric(

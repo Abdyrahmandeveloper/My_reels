@@ -43,8 +43,9 @@ class _SearchHeaderBarState extends ConsumerState<SearchHeaderBar> {
   @override
   Widget build(BuildContext context) {
     final tokens = context.tokens;
-    final hasQuery =
-        ref.watch(searchNotifierProvider.select((s) => s.query.isNotEmpty));
+    final hasQuery = ref.watch(
+      searchNotifierProvider.select((s) => s.query.isNotEmpty),
+    );
 
     return ColoredBox(
       color: tokens.surface,
@@ -69,8 +70,7 @@ class _SearchHeaderBarState extends ConsumerState<SearchHeaderBar> {
                 ),
                 decoration: BoxDecoration(
                   color: tokens.surfaceContainerHigh,
-                  borderRadius:
-                      BorderRadius.circular(ReelVaultTokens.radiusLg),
+                  borderRadius: BorderRadius.circular(ReelVaultTokens.radiusLg),
                   border: Border.all(
                     color: _hasFocus
                         ? tokens.accent.withValues(alpha: 0.7)
@@ -93,8 +93,9 @@ class _SearchHeaderBarState extends ConsumerState<SearchHeaderBar> {
                         onChanged: (value) => ref
                             .read(searchNotifierProvider.notifier)
                             .setQuery(value),
-                        style: ReelVaultTypography.bodyMd
-                            .copyWith(color: tokens.onSurface),
+                        style: ReelVaultTypography.bodyMd.copyWith(
+                          color: tokens.onSurface,
+                        ),
                         cursorColor: tokens.accent,
                         decoration: InputDecoration(
                           isDense: true,
@@ -148,8 +149,9 @@ class _ExploreFilterPills extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final pills = ref.watch(searchNotifierProvider.select((s) => s.pills));
-    final selectedId =
-        ref.watch(searchNotifierProvider.select((s) => s.selectedFilterId));
+    final selectedId = ref.watch(
+      searchNotifierProvider.select((s) => s.selectedFilterId),
+    );
 
     return SizedBox(
       height: 28,
@@ -167,9 +169,8 @@ class _ExploreFilterPills extends ConsumerWidget {
           return _ExplorePillChip(
             pill: pill,
             isSelected: isSelected,
-            onTap: () => ref
-                .read(searchNotifierProvider.notifier)
-                .selectFilter(pill.id),
+            onTap: () =>
+                ref.read(searchNotifierProvider.notifier).selectFilter(pill.id),
           );
         },
       ),
@@ -192,8 +193,9 @@ class _ExplorePillChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = context.tokens;
 
-    final Color backgroundColor =
-        isSelected ? tokens.onSurface : tokens.surfaceContainerHigh;
+    final Color backgroundColor = isSelected
+        ? tokens.onSurface
+        : tokens.surfaceContainerHigh;
     final Color textColor = isSelected
         ? tokens.surface
         : (pill.isHashtag ? tokens.accent : tokens.onSurface);

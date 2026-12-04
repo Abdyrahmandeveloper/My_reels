@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:my_reels/features/library/domain/gallery_models.dart';
 
 enum FolderFilterMode {
   all('All Folders'),
@@ -15,33 +16,27 @@ class FolderAlbum {
     required this.id,
     required this.name,
     required this.statsLabel,
-    required this.coverAsset,
+    required this.cover,
     required this.clipCount,
-    this.isActive = false,
+    required this.path,
+    required this.totalBytes,
+    required this.duration,
+    required this.updatedAt,
     this.isLikedCollection = false,
   });
 
   final String id;
   final String name;
   final String statsLabel;
-  final String coverAsset;
+  final MediaImage cover;
   final int clipCount;
-  final bool isActive;
+  final String path;
+  final int totalBytes;
+  final Duration duration;
+  final DateTime updatedAt;
   final bool isLikedCollection;
 
-  FolderAlbum copyWith({
-    bool? isActive,
-  }) {
-    return FolderAlbum(
-      id: id,
-      name: name,
-      statsLabel: statsLabel,
-      coverAsset: coverAsset,
-      clipCount: clipCount,
-      isActive: isActive ?? this.isActive,
-      isLikedCollection: isLikedCollection,
-    );
-  }
+  bool get isAllVideos => id == 'all';
 
   @override
   bool operator ==(Object other) {
@@ -50,22 +45,28 @@ class FolderAlbum {
             other.id == id &&
             other.name == name &&
             other.statsLabel == statsLabel &&
-            other.coverAsset == coverAsset &&
+            other.cover == cover &&
             other.clipCount == clipCount &&
-            other.isActive == isActive &&
+            other.path == path &&
+            other.totalBytes == totalBytes &&
+            other.duration == duration &&
+            other.updatedAt == updatedAt &&
             other.isLikedCollection == isLikedCollection);
   }
 
   @override
   int get hashCode => Object.hash(
-        id,
-        name,
-        statsLabel,
-        coverAsset,
-        clipCount,
-        isActive,
-        isLikedCollection,
-      );
+    id,
+    name,
+    statsLabel,
+    cover,
+    clipCount,
+    path,
+    totalBytes,
+    duration,
+    updatedAt,
+    isLikedCollection,
+  );
 }
 
 @immutable
@@ -74,21 +75,29 @@ class FoldersState {
     required this.selectedFilter,
     required this.totalClipsLabel,
     required this.folders,
+    this.selectedFolderId,
   });
+
+  static const Object _unset = Object();
 
   final FolderFilterMode selectedFilter;
   final String totalClipsLabel;
   final List<FolderAlbum> folders;
+  final String? selectedFolderId;
 
   FoldersState copyWith({
     FolderFilterMode? selectedFilter,
     String? totalClipsLabel,
     List<FolderAlbum>? folders,
+    Object? selectedFolderId = _unset,
   }) {
     return FoldersState(
       selectedFilter: selectedFilter ?? this.selectedFilter,
       totalClipsLabel: totalClipsLabel ?? this.totalClipsLabel,
       folders: folders ?? this.folders,
+      selectedFolderId: identical(selectedFolderId, _unset)
+          ? this.selectedFolderId
+          : selectedFolderId as String?,
     );
   }
 
@@ -98,13 +107,15 @@ class FoldersState {
         (other is FoldersState &&
             other.selectedFilter == selectedFilter &&
             other.totalClipsLabel == totalClipsLabel &&
+            other.selectedFolderId == selectedFolderId &&
             listEquals(other.folders, folders));
   }
 
   @override
   int get hashCode => Object.hash(
-        selectedFilter,
-        totalClipsLabel,
-        Object.hashAll(folders),
-      );
+    selectedFilter,
+    totalClipsLabel,
+    selectedFolderId,
+    Object.hashAll(folders),
+  );
 }

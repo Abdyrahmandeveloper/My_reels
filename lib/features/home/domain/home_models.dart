@@ -1,9 +1,15 @@
 import 'package:flutter/foundation.dart';
+import 'package:my_reels/features/library/domain/gallery_models.dart';
 
-enum StoryRingTone {
-  accent,
-  primary,
-  subtle,
+enum StoryRingTone { accent, primary, subtle }
+
+enum HomeSortMode {
+  shuffle('Shuffle'),
+  newest('Newest First'),
+  oldest('Oldest First');
+
+  const HomeSortMode(this.label);
+  final String label;
 }
 
 @immutable
@@ -12,15 +18,17 @@ class FolderStory {
     required this.id,
     required this.label,
     required this.ringTone,
-    this.imageAsset,
+    this.cover,
     this.usesLibraryIcon = false,
+    this.clipCount = 0,
   });
 
   final String id;
   final String label;
   final StoryRingTone ringTone;
-  final String? imageAsset;
+  final MediaImage? cover;
   final bool usesLibraryIcon;
+  final int clipCount;
 
   @override
   bool operator ==(Object other) {
@@ -29,137 +37,45 @@ class FolderStory {
             other.id == id &&
             other.label == label &&
             other.ringTone == ringTone &&
-            other.imageAsset == imageAsset &&
-            other.usesLibraryIcon == usesLibraryIcon);
+            other.cover == cover &&
+            other.usesLibraryIcon == usesLibraryIcon &&
+            other.clipCount == clipCount);
   }
 
   @override
   int get hashCode =>
-      Object.hash(id, label, ringTone, imageAsset, usesLibraryIcon);
-}
-
-@immutable
-class ReelFeedPost {
-  const ReelFeedPost({
-    required this.id,
-    required this.folderName,
-    required this.subtitle,
-    required this.avatarAsset,
-    required this.previewAsset,
-    required this.aspectRatio,
-    required this.durationLabel,
-    required this.showAudioToggle,
-    required this.showFooterActions,
-    required this.showBottomBorder,
-    this.fileName,
-    this.fileSpecs,
-    this.isLiked = false,
-    this.isSaved = false,
-    this.isMuted = false,
-  });
-
-  final String id;
-  final String folderName;
-  final String subtitle;
-  final String avatarAsset;
-  final String previewAsset;
-  final double aspectRatio;
-  final String durationLabel;
-  final bool showAudioToggle;
-  final bool showFooterActions;
-  final bool showBottomBorder;
-  final String? fileName;
-  final String? fileSpecs;
-  final bool isLiked;
-  final bool isSaved;
-  final bool isMuted;
-
-  ReelFeedPost copyWith({
-    bool? isLiked,
-    bool? isSaved,
-    bool? isMuted,
-  }) {
-    return ReelFeedPost(
-      id: id,
-      folderName: folderName,
-      subtitle: subtitle,
-      avatarAsset: avatarAsset,
-      previewAsset: previewAsset,
-      aspectRatio: aspectRatio,
-      durationLabel: durationLabel,
-      showAudioToggle: showAudioToggle,
-      showFooterActions: showFooterActions,
-      showBottomBorder: showBottomBorder,
-      fileName: fileName,
-      fileSpecs: fileSpecs,
-      isLiked: isLiked ?? this.isLiked,
-      isSaved: isSaved ?? this.isSaved,
-      isMuted: isMuted ?? this.isMuted,
-    );
-  }
-
-  @override
-  bool operator ==(Object other) {
-    return identical(this, other) ||
-        (other is ReelFeedPost &&
-            other.id == id &&
-            other.folderName == folderName &&
-            other.subtitle == subtitle &&
-            other.avatarAsset == avatarAsset &&
-            other.previewAsset == previewAsset &&
-            other.aspectRatio == aspectRatio &&
-            other.durationLabel == durationLabel &&
-            other.showAudioToggle == showAudioToggle &&
-            other.showFooterActions == showFooterActions &&
-            other.showBottomBorder == showBottomBorder &&
-            other.fileName == fileName &&
-            other.fileSpecs == fileSpecs &&
-            other.isLiked == isLiked &&
-            other.isSaved == isSaved &&
-            other.isMuted == isMuted);
-  }
-
-  @override
-  int get hashCode => Object.hash(
-        id,
-        folderName,
-        subtitle,
-        avatarAsset,
-        previewAsset,
-        aspectRatio,
-        durationLabel,
-        showAudioToggle,
-        showFooterActions,
-        showBottomBorder,
-        fileName,
-        fileSpecs,
-        isLiked,
-        isSaved,
-        isMuted,
-      );
+      Object.hash(id, label, ringTone, cover, usesLibraryIcon, clipCount);
 }
 
 @immutable
 class HomeState {
   const HomeState({
-    required this.selectedStoryId,
-    required this.stories,
-    required this.posts,
+    this.selectedStoryId = 'all',
+    this.sortMode = HomeSortMode.newest,
+    this.likedOnly = false,
+    this.hideSaved = false,
+    this.shuffleSeed = 1,
   });
 
   final String selectedStoryId;
-  final List<FolderStory> stories;
-  final List<ReelFeedPost> posts;
+  final HomeSortMode sortMode;
+  final bool likedOnly;
+  final bool hideSaved;
+  final int shuffleSeed;
 
   HomeState copyWith({
     String? selectedStoryId,
-    List<FolderStory>? stories,
-    List<ReelFeedPost>? posts,
+    HomeSortMode? sortMode,
+    bool? likedOnly,
+    bool? hideSaved,
+    int? shuffleSeed,
   }) {
     return HomeState(
       selectedStoryId: selectedStoryId ?? this.selectedStoryId,
-      stories: stories ?? this.stories,
-      posts: posts ?? this.posts,
+      sortMode: sortMode ?? this.sortMode,
+      likedOnly: likedOnly ?? this.likedOnly,
+      hideSaved: hideSaved ?? this.hideSaved,
+      shuffleSeed: shuffleSeed ?? this.shuffleSeed,
     );
   }
 
@@ -168,14 +84,18 @@ class HomeState {
     return identical(this, other) ||
         (other is HomeState &&
             other.selectedStoryId == selectedStoryId &&
-            listEquals(other.stories, stories) &&
-            listEquals(other.posts, posts));
+            other.sortMode == sortMode &&
+            other.likedOnly == likedOnly &&
+            other.hideSaved == hideSaved &&
+            other.shuffleSeed == shuffleSeed);
   }
 
   @override
   int get hashCode => Object.hash(
-        selectedStoryId,
-        Object.hashAll(stories),
-        Object.hashAll(posts),
-      );
+    selectedStoryId,
+    sortMode,
+    likedOnly,
+    hideSaved,
+    shuffleSeed,
+  );
 }

@@ -1,119 +1,135 @@
+import 'dart:math' as math;
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:my_reels/features/home/domain/home_models.dart';
-
-const List<FolderStory> _initialStories = [
-  FolderStory(
-    id: 'all',
-    label: 'All Videos',
-    ringTone: StoryRingTone.accent,
-    usesLibraryIcon: true,
-  ),
-  FolderStory(
-    id: 'camera',
-    label: 'Camera',
-    ringTone: StoryRingTone.primary,
-    imageAsset: 'assets/images/folder_camera.png',
-  ),
-  FolderStory(
-    id: 'trips',
-    label: 'Trips',
-    ringTone: StoryRingTone.primary,
-    imageAsset: 'assets/images/folder_trips.png',
-  ),
-  FolderStory(
-    id: 'screen_rec',
-    label: 'Screen Rec',
-    ringTone: StoryRingTone.subtle,
-    imageAsset: 'assets/images/folder_screen_rec.png',
-  ),
-  FolderStory(
-    id: 'downloads',
-    label: 'Downloads',
-    ringTone: StoryRingTone.subtle,
-    imageAsset: 'assets/images/folder_downloads.png',
-  ),
-];
-
-const List<ReelFeedPost> _initialPosts = [
-  ReelFeedPost(
-    id: 'bigsur',
-    folderName: 'Camera',
-    subtitle: 'DCIM/Camera · Nov 18, 2026',
-    avatarAsset: 'assets/images/folder_camera.png',
-    previewAsset: 'assets/images/post_bigsur.png',
-    aspectRatio: 4 / 5,
-    durationLabel: '00:24',
-    showAudioToggle: true,
-    showFooterActions: true,
-    showBottomBorder: true,
-    fileName: 'BigSur_Coast_4K.mp4',
-    fileSpecs: '4K · 60fps · 48.2 MB',
-  ),
-  ReelFeedPost(
-    id: 'tokyo',
-    folderName: 'Trips',
-    subtitle: 'Movies/Trips · Nov 14, 2026',
-    avatarAsset: 'assets/images/folder_trips.png',
-    previewAsset: 'assets/images/post_tokyo.png',
-    aspectRatio: 4 / 3,
-    durationLabel: '00:31',
-    showAudioToggle: false,
-    showFooterActions: false,
-    showBottomBorder: false,
-  ),
-];
+import 'package:my_reels/features/library/domain/gallery_models.dart';
+import 'package:my_reels/features/library/presentation/interactions_notifier.dart';
+import 'package:my_reels/features/library/presentation/library_notifier.dart';
+import 'package:my_reels/features/library/presentation/library_prefs_notifier.dart';
+import 'package:my_reels/features/reels_feed/domain/reels_feed_models.dart';
+import 'package:my_reels/features/reels_feed/presentation/reels_feed_notifier.dart';
 
 final class HomeNotifier extends Notifier<HomeState> {
+  int _seedCounter = 0;
+
   @override
   HomeState build() {
-    return const HomeState(
-      selectedStoryId: 'all',
-      stories: _initialStories,
-      posts: _initialPosts,
-    );
+    return HomeState(shuffleSeed: _nextSeed());
+  }
+
+  int _nextSeed() {
+    _seedCounter++;
+    return DateTime.now().microsecondsSinceEpoch ~/ 11 +
+        _seedCounter * 6151 +
+        math.Random().nextInt(1 << 20);
+  }
+
+  void setSortMode(HomeSortMode mode) {
+    if (mode == HomeSortMode.shuffle) {
+      state = state.copyWith(sortMode: mode, shuffleSeed: _nextSeed());
+      return;
+    }
+    if (state.sortMode == mode) return;
+    state = state.copyWith(sortMode: mode);
+  }
+
+  void setLikedOnly(bool value) {
+    if (state.likedOnly == value) return;
+    state = state.copyWith(likedOnly: value);
+  }
+
+  void setHideSaved(bool value) {
+    if (state.hideSaved == value) return;
+    state = state.copyWith(hideSaved: value);
   }
 
   void selectStory(String storyId) {
     if (state.selectedStoryId == storyId) return;
     state = state.copyWith(selectedStoryId: storyId);
   }
-
-  void toggleLike(String postId) {
-    state = state.copyWith(
-      posts: [
-        for (final post in state.posts)
-          if (post.id == postId)
-            post.copyWith(isLiked: !post.isLiked)
-          else
-            post,
-      ],
-    );
-  }
-
-  void toggleSave(String postId) {
-    state = state.copyWith(
-      posts: [
-        for (final post in state.posts)
-          if (post.id == postId)
-            post.copyWith(isSaved: !post.isSaved)
-          else
-            post,
-      ],
-    );
-  }
-
-  void toggleMute(String postId) {
-    state = state.copyWith(
-      posts: [
-        for (final post in state.posts)
-          if (post.id == postId)
-            post.copyWith(isMuted: !post.isMuted)
-          else
-            post,
-      ],
-    );
-  }
 }
 
-final homeNotifierProvider =
-    NotifierProvider<HomeNotifier, HomeState>(HomeNotifier.new);
+final homeNotifierProvider = NotifierProvider<HomeNotifier, HomeState>(
+  HomeNotifier.new,
+);
+
+/// Home cards use the same real clips as Reels, ordered by the feed settings.
+final homeClipsProvider = Provider<List<ReelClipItem>>((ref) {
+  final library = ref.watch(libraryProvider.select((s) => s.library));
+  if (library == null) return const [];
+  final home = ref.watch(homeNotifierProvider);
+  final interactions = ref.watch(interactionsProvider);
+  final prefs = ref.watch(libraryPrefsProvider);
+
+  final videos = [
+    for (final video in library.videos)
+      if (!interactions.isHidden(video.id) &&
+          video.folderIds.any(prefs.isVisible) &&
+          (!home.likedOnly || interactions.isLiked(video.id)) &&
+          (!home.hideSaved || !interactions.isSaved(video.id)))
+        video,
+  ];
+
+  final ordered = switch (home.sortMode) {
+    HomeSortMode.newest => sortGalleryVideos(videos, newestFirst: true),
+    HomeSortMode.oldest => sortGalleryVideos(videos, newestFirst: false),
+    HomeSortMode.shuffle => trueShuffle(videos, seed: home.shuffleSeed),
+  };
+
+  return List<ReelClipItem>.unmodifiable([
+    for (final video in ordered) buildReelClip(video, library, interactions),
+  ]);
+});
+
+/// Story ring: the whole library plus one ring per real device album.
+/// Each ring only holds the folder's latest [storyClipLimit] clips.
+final homeStoriesProvider = Provider<List<FolderStory>>((ref) {
+  final library = ref.watch(libraryProvider.select((s) => s.library));
+  if (library == null) return const [];
+  final hidden = ref.watch(libraryPrefsProvider).hiddenFolderIds;
+  final interactions = ref.watch(interactionsProvider);
+
+  final stories = <FolderStory>[];
+  final allVisible = library.videos
+      .where(
+        (video) =>
+            !interactions.isHidden(video.id) &&
+            video.folderIds.any((id) => !hidden.contains(id)),
+      )
+      .length;
+  if (allVisible > 0) {
+    stories.add(
+      FolderStory(
+        id: 'all',
+        label: 'All Videos',
+        ringTone: StoryRingTone.accent,
+        usesLibraryIcon: true,
+        clipCount: allVisible.clamp(0, storyClipLimit),
+      ),
+    );
+  }
+
+  var index = 0;
+  for (final folder in library.folders) {
+    if (folder.isAll || folder.isLiked) continue;
+    if (hidden.contains(folder.id)) continue;
+    final folderVideos = library
+        .videosIn(folder.id, likedIds: interactions.likedIds)
+        .where((video) => !interactions.isHidden(video.id))
+        .toList();
+    if (folderVideos.isEmpty) continue;
+    stories.add(
+      FolderStory(
+        id: folder.id,
+        label: folder.name,
+        ringTone: index.isEven
+            ? StoryRingTone.primary
+            : StoryRingTone.subtle,
+        cover: folderVideos.first.thumbnail,
+        clipCount: folderVideos.length.clamp(0, storyClipLimit),
+      ),
+    );
+    index++;
+  }
+  return List.unmodifiable(stories);
+});

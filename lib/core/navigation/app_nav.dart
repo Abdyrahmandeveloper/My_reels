@@ -1,12 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-enum AppNavTab {
-  home,
-  search,
-  folders,
-  reels,
-  saved,
-}
+enum AppNavTab { home, search, folders, reels, saved }
 
 final class AppNavTabNotifier extends Notifier<AppNavTab> {
   @override
@@ -18,5 +12,6 @@ final class AppNavTabNotifier extends Notifier<AppNavTab> {
   }
 }
 
-final appNavTabProvider =
-    NotifierProvider<AppNavTabNotifier, AppNavTab>(AppNavTabNotifier.new);
+final appNavTabProvider = NotifierProvider<AppNavTabNotifier, AppNavTab>(
+  AppNavTabNotifier.new,
+);

@@ -1,0 +1,683 @@
+import 'dart:ui';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:my_reels/core/icons/material_symbols.dart';
+import 'package:my_reels/core/navigation/app_nav.dart';
+import 'package:my_reels/features/folders/presentation/folders_notifier.dart';
+import 'package:my_reels/features/library/domain/gallery_models.dart';
+import 'package:my_reels/features/library/presentation/interactions_notifier.dart';
+import 'package:my_reels/features/library/presentation/widgets/gallery_video_view.dart';
+import 'package:my_reels/features/library/presentation/widgets/media_thumbnail.dart';
+import 'package:my_reels/features/reels_feed/domain/reels_feed_models.dart';
+import 'package:my_reels/features/reels_feed/presentation/landscape_reel_viewer.dart';
+import 'package:my_reels/features/reels_feed/presentation/reels_feed_notifier.dart';
+import 'package:my_reels/features/video_actions/domain/video_action_models.dart';
+import 'package:my_reels/features/video_actions/presentation/delete_video_dialog.dart';
+import 'package:my_reels/features/video_actions/presentation/reels_more_options_sheet.dart';
+import 'package:my_reels/features/video_actions/presentation/tag_video_sheet.dart';
+import 'package:my_reels/theme/reel_vault_tokens.dart';
+import 'package:video_player/video_player.dart';
+
+class ReelsClipPage extends ConsumerStatefulWidget {
+  const ReelsClipPage({super.key, required this.index, this.isActive = true});
+
+  final int index;
+  final bool isActive;
+
+  @override
+  ConsumerState<ReelsClipPage> createState() => _ReelsClipPageState();
+}
+
+class _ReelsClipPageState extends ConsumerState<ReelsClipPage> {
+  VideoPlayerController? _controller;
+  String? _controllerClipId;
+
+  void _handleControllerReady(String clipId, VideoPlayerController controller) {
+    if (!mounted) return;
+    setState(() {
+      _controller = controller;
+      _controllerClipId = clipId;
+    });
+  }
+
+  void _seekTo(VideoPlayerController controller, Duration duration, double value) {
+    final target = duration * value.clamp(0.0, 1.0);
+    controller.seekTo(target);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.tokens;
+    final clips = ref.watch(reelsClipsProvider);
+    if (clips.isEmpty) return const SizedBox.shrink();
+    final clip = clips[widget.index.clamp(0, clips.length - 1)];
+
+    if (_controllerClipId != null && _controllerClipId != clip.id) {
+      _controller = null;
+      _controllerClipId = null;
+    }
+    final controller = _controller;
+
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        GalleryVideoView(
+          video: clip.video,
+          active: widget.isActive,
+          muted: clip.isMuted,
+          onControllerReady: (controller) =>
+              _handleControllerReady(clip.id, controller),
+        ),
+        // Top vignette
+        Positioned(
+          top: 0,
+          left: 0,
+          right: 0,
+          height: 176,
+          child: IgnorePointer(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    tokens.surface.withValues(alpha: 0.8),
+                    tokens.surface.withValues(alpha: 0.35),
+                    Colors.transparent,
+                  ],
+                  stops: const [0.0, 0.5, 1.0],
+                ),
+              ),
+            ),
+          ),
+        ),
+        // Bottom vignette
+        Positioned(
+          bottom: 0,
+          left: 0,
+          right: 0,
+          height: 520,
+          child: IgnorePointer(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.bottomCenter,
+                  end: Alignment.topCenter,
+                  colors: [
+                    tokens.surface,
+                    tokens.surface.withValues(alpha: 0.8),
+                    Colors.transparent,
+                  ],
+                  stops: const [0.0, 0.45, 1.0],
+                ),
+              ),
+            ),
+          ),
+        ),
+        // Bottom metadata + right action rail + flush scrubber
+        Positioned(
+          left: 0,
+          right: 0,
+          bottom: 0,
+          child: controller == null || !controller.value.isInitialized
+              ? _buildBottom(
+                  clip: clip,
+                  position: Duration.zero,
+                  duration: clip.video.duration,
+                  controller: null,
+                )
+              : ValueListenableBuilder<VideoPlayerValue>(
+                  valueListenable: controller,
+                  builder: (context, value, _) {
+                    final duration = value.duration.inMilliseconds > 0
+                        ? value.duration
+                        : clip.video.duration;
+                    return _buildBottom(
+                      clip: clip,
+                      position: value.position,
+                      duration: duration,
+                      controller: controller,
+                    );
+                  },
+                ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildBottom({
+    required ReelClipItem clip,
+    required Duration position,
+    required Duration duration,
+    required VideoPlayerController? controller,
+  }) {
+    final fraction = duration.inMilliseconds <= 0
+        ? 0.0
+        : (position.inMilliseconds / duration.inMilliseconds).clamp(0.0, 1.0);
+    final timeLabel =
+        '${clip.folderPath} · ${formatClockLabel(position)} / ${formatClockLabel(duration)}';
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(
+            ReelVaultTokens.gutterLg,
+            0,
+            ReelVaultTokens.gutterLg,
+            ReelVaultTokens.gutterMd,
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Expanded(
+                child: _ReelsMetadataStack(clip: clip, timeLabel: timeLabel),
+              ),
+              const SizedBox(width: ReelVaultTokens.gutterLg),
+              _ReelsActionRail(clip: clip),
+            ],
+          ),
+        ),
+        _ReelsScrubberBar(
+          progress: fraction,
+          onChanged: controller == null
+              ? (_) {}
+              : (value) => _seekTo(controller, duration, value),
+        ),
+      ],
+    );
+  }
+}
+
+class _ReelsMetadataStack extends ConsumerWidget {
+  const _ReelsMetadataStack({required this.clip, required this.timeLabel});
+
+  final ReelClipItem clip;
+  final String timeLabel;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final tokens = context.tokens;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Semantics(
+          button: true,
+          label: 'Open ${clip.folderName} folder profile',
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => _openFolderProfile(ref, clip),
+            child: Row(
+              children: [
+                Container(
+                  width: 32,
+                  height: 32,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: tokens.onSurface.withValues(alpha: 0.6),
+                      width: 1,
+                    ),
+                  ),
+                  child: ClipOval(
+                    child: MediaThumbnail(
+                      image: clip.folderAvatar,
+                      width: 32,
+                      height: 32,
+                      decodeSize: 96,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: ReelVaultTokens.gutterSm),
+                Flexible(
+                  child: Text(
+                    clip.folderName,
+                    style: ReelVaultTypography.titleMd,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                const SizedBox(width: ReelVaultTokens.gutterSm),
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(
+                      ReelVaultTokens.radiusSm,
+                    ),
+                    border: Border.all(
+                      color: tokens.onSurface.withValues(alpha: 0.6),
+                      width: 1,
+                    ),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: ReelVaultTokens.gutterSm,
+                      vertical: ReelVaultTokens.gutterXs,
+                    ),
+                    child: Text(
+                      'Switch',
+                      style: ReelVaultTypography.labelSm.copyWith(
+                        color: tokens.onSurface,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: ReelVaultTokens.gutterSm),
+        Text(
+          clip.titleWithDate,
+          style: ReelVaultTypography.bodyMd,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+        const SizedBox(height: ReelVaultTokens.gutterSm),
+        Wrap(
+          spacing: ReelVaultTokens.gutterXs,
+          runSpacing: ReelVaultTokens.gutterXs,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            for (final tag in clip.hashtags)
+              Text(
+                tag,
+                style: ReelVaultTypography.labelMd.copyWith(
+                  color: tokens.accent,
+                ),
+              ),
+            if (clip.video.duration.inSeconds > 0)
+              Text(
+                clip.video.isPortrait ? 'PORTRAIT · 9:16' : 'LANDSCAPE · 16:9',
+                style: ReelVaultTypography.monoSm.copyWith(
+                  color: tokens.onSurfaceVariant,
+                ),
+              ),
+            _TagActionPill(clip: clip),
+          ],
+        ),
+        const SizedBox(height: ReelVaultTokens.gutterSm),
+        Row(
+          children: [
+            Icon(MaterialSymbols.folderOpen, size: 15, color: tokens.onSurface),
+            const SizedBox(width: ReelVaultTokens.gutterXs),
+            Expanded(
+              child: Text(
+                timeLabel,
+                style: ReelVaultTypography.monoSm,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+class _TagActionPill extends ConsumerWidget {
+  const _TagActionPill({required this.clip});
+
+  final ReelClipItem clip;
+
+  Future<void> _openTagSheet(BuildContext context, WidgetRef ref) async {
+    final tags = await showTagVideoSheet(
+      context,
+      info: VideoFileInfo.fromReelClip(clip),
+    );
+    if (tags == null || !context.mounted) return;
+    ref.read(interactionsProvider.notifier).updateTags(clip.id, tags);
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final tokens = context.tokens;
+
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => _openTagSheet(context, ref),
+      child: RepaintBoundary(
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(ReelVaultTokens.radiusFull),
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: tokens.surfaceContainer.withValues(alpha: 0.75),
+                borderRadius: BorderRadius.circular(ReelVaultTokens.radiusFull),
+                border: Border.all(
+                  color: tokens.onSurface.withValues(alpha: 0.35),
+                  width: 1,
+                ),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: ReelVaultTokens.gutterSm,
+                  vertical: ReelVaultTokens.gutterXs,
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(MaterialSymbols.tag, size: 13, color: tokens.accent),
+                    const SizedBox(width: ReelVaultTokens.gutterXs),
+                    Text(
+                      '+ Tag',
+                      style: ReelVaultTypography.labelSm.copyWith(
+                        color: tokens.onSurface,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ReelsActionRail extends ConsumerWidget {
+  const _ReelsActionRail({required this.clip});
+
+  final ReelClipItem clip;
+
+  Future<void> _confirmDelete(BuildContext context, WidgetRef ref) async {
+    final confirmed = await showDeleteVideoDialog(
+      context,
+      info: VideoFileInfo.fromReelClip(clip),
+    );
+    if (!confirmed || !context.mounted) return;
+    ref.read(interactionsProvider.notifier).hide(clip.id);
+  }
+
+  Future<void> _openMoreOptions(BuildContext context, WidgetRef ref) {
+    return showReelsMoreOptionsSheet(
+      context,
+      info: VideoFileInfo.fromReelClip(clip),
+      onToggleSave: (saved) =>
+          ref.read(interactionsProvider.notifier).setSaved(clip.id, saved),
+      onRenamed: (name) =>
+          ref.read(interactionsProvider.notifier).rename(clip.id, name),
+      onDeleted: () => ref.read(interactionsProvider.notifier).hide(clip.id),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final tokens = context.tokens;
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _RailIconButton(
+          semanticLabel: 'Like video',
+          icon: clip.isLiked
+              ? MaterialSymbols.favoriteFilled
+              : MaterialSymbols.favorite,
+          iconSize: 28,
+          iconColor: clip.isLiked ? tokens.error : tokens.onSurface,
+          label: 'Like',
+          onTap: () => ref.read(interactionsProvider.notifier).toggleLike(clip.id),
+        ),
+        const SizedBox(height: ReelVaultTokens.gutterMd),
+        _RailIconButton(
+          semanticLabel: 'Save video',
+          icon: clip.isSaved
+              ? MaterialSymbols.bookmarkFilled
+              : MaterialSymbols.bookmark,
+          iconSize: 28,
+          iconColor: tokens.onSurface,
+          label: 'Save',
+          onTap: () => ref.read(interactionsProvider.notifier).toggleSave(clip.id),
+        ),
+        const SizedBox(height: ReelVaultTokens.gutterMd),
+        _RailIconButton(
+          semanticLabel: 'Toggle sound',
+          icon: clip.isMuted
+              ? MaterialSymbols.volumeOff
+              : MaterialSymbols.volumeUp,
+          iconSize: 28,
+          iconColor: tokens.onSurface,
+          label: clip.isMuted ? 'Muted' : 'Sound',
+          onTap: () => ref.read(interactionsProvider.notifier).toggleMute(clip.id),
+        ),
+        const SizedBox(height: ReelVaultTokens.gutterMd),
+        _RailIconButton(
+          semanticLabel: 'Remove video',
+          icon: MaterialSymbols.delete,
+          iconSize: 26,
+          iconColor: tokens.error,
+          label: 'Remove',
+          onTap: () => _confirmDelete(context, ref),
+        ),
+        const SizedBox(height: ReelVaultTokens.gutterMd),
+        Semantics(
+          button: true,
+          label: 'More video options',
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => _openMoreOptions(context, ref),
+            child: Icon(
+              MaterialSymbols.moreVert,
+              size: 24,
+              color: tokens.onSurface,
+            ),
+          ),
+        ),
+        const SizedBox(height: ReelVaultTokens.gutterMd),
+        Semantics(
+          button: true,
+          label: 'Open ${clip.folderName} folder profile',
+          child: GestureDetector(
+            onTap: () => _openFolderProfile(ref, clip),
+            child: Container(
+              width: 32,
+              height: 32,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(ReelVaultTokens.radiusSm),
+                border: Border.all(color: tokens.onSurface, width: 2),
+              ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(
+                  ReelVaultTokens.radiusSm - 2,
+                ),
+                child: MediaThumbnail(
+                  image: clip.folderAvatar,
+                  decodeSize: 96,
+                ),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: ReelVaultTokens.gutterMd),
+        _LandscapeButton(clip: clip),
+      ],
+    );
+  }
+}
+
+class _RailIconButton extends StatelessWidget {
+  const _RailIconButton({
+    required this.semanticLabel,
+    required this.icon,
+    required this.iconSize,
+    required this.iconColor,
+    required this.label,
+    required this.onTap,
+  });
+
+  final String semanticLabel;
+  final IconData icon;
+  final double iconSize;
+  final Color iconColor;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.tokens;
+
+    return Semantics(
+      button: true,
+      excludeSemantics: true,
+      label: semanticLabel,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: iconSize, color: iconColor),
+            const SizedBox(height: ReelVaultTokens.gutterXs),
+            Text(
+              label,
+              style: ReelVaultTypography.labelSm.copyWith(
+                color: tokens.onSurface,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+void _openFolderProfile(WidgetRef ref, ReelClipItem clip) {
+  ref.read(foldersNotifierProvider.notifier).openFolderByName(clip.folderName);
+  ref.read(appNavTabProvider.notifier).selectTab(AppNavTab.folders);
+}
+
+class _LandscapeButton extends StatelessWidget {
+  const _LandscapeButton({required this.clip});
+
+  final ReelClipItem clip;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.tokens;
+
+    return Semantics(
+      button: true,
+      label: 'Watch in landscape',
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => LandscapeReelViewer.open(context, clip.id),
+        child: RepaintBoundary(
+          child: ClipOval(
+            child: BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+              child: SizedBox(
+                width: 36,
+                height: 36,
+                child: ColoredBox(
+                  color: tokens.frostedSurface,
+                  child: Center(
+                    child: Icon(
+                      MaterialSymbols.fullscreen,
+                      size: 20,
+                      color: tokens.onSurface,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ReelsScrubberBar extends StatefulWidget {
+  const _ReelsScrubberBar({required this.progress, required this.onChanged});
+
+  final double progress;
+  final ValueChanged<double> onChanged;
+
+  @override
+  State<_ReelsScrubberBar> createState() => _ReelsScrubberBarState();
+}
+
+class _ReelsScrubberBarState extends State<_ReelsScrubberBar> {
+  bool _dragging = false;
+
+  void _updateFromLocalX(double localX, double width) {
+    if (width <= 0) return;
+    widget.onChanged((localX / width).clamp(0.0, 1.0));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.tokens;
+    final clamped = widget.progress.clamp(0.0, 1.0);
+
+    return Semantics(
+      slider: true,
+      label: 'Video progress',
+      value: '${(clamped * 100).round()}%',
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final width = constraints.maxWidth;
+          final barHeight = _dragging ? 6.0 : 4.0;
+          final thumbLeft = (clamped * width - 6).clamp(0.0, width - 12);
+
+          return GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTapDown: (details) =>
+                _updateFromLocalX(details.localPosition.dx, width),
+            onHorizontalDragStart: (details) {
+              setState(() => _dragging = true);
+              _updateFromLocalX(details.localPosition.dx, width);
+            },
+            onHorizontalDragUpdate: (details) =>
+                _updateFromLocalX(details.localPosition.dx, width),
+            onHorizontalDragEnd: (_) => setState(() => _dragging = false),
+            onHorizontalDragCancel: () => setState(() => _dragging = false),
+            child: SizedBox(
+              height: 20,
+              child: Stack(
+                alignment: Alignment.bottomLeft,
+                children: [
+                  AnimatedContainer(
+                    duration: const Duration(milliseconds: 100),
+                    width: width,
+                    height: barHeight,
+                    color: tokens.onSurface.withValues(alpha: 0.25),
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: FractionallySizedBox(
+                        widthFactor: clamped,
+                        child: ColoredBox(
+                          color: tokens.onSurface,
+                          child: const SizedBox.expand(),
+                        ),
+                      ),
+                    ),
+                  ),
+                  if (_dragging)
+                    Positioned(
+                      left: thumbLeft,
+                      bottom: -3,
+                      child: Container(
+                        width: 12,
+                        height: 12,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: tokens.onSurface,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}

@@ -1,0 +1,552 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:my_reels/core/icons/material_symbols.dart';
+import 'package:my_reels/features/library/domain/gallery_models.dart';
+import 'package:my_reels/features/library/presentation/interactions_notifier.dart';
+import 'package:my_reels/features/library/presentation/widgets/gallery_video_view.dart';
+import 'package:my_reels/features/library/presentation/widgets/media_thumbnail.dart';
+import 'package:my_reels/features/reels_feed/domain/reels_feed_models.dart';
+import 'package:my_reels/features/reels_feed/presentation/reels_feed_notifier.dart';
+import 'package:my_reels/theme/reel_vault_tokens.dart';
+import 'package:video_player/video_player.dart';
+
+class LandscapeReelViewer extends ConsumerStatefulWidget {
+  const LandscapeReelViewer({super.key, required this.clipId});
+
+  final String clipId;
+
+  static Future<void> open(BuildContext context, String clipId) {
+    return Navigator.of(context, rootNavigator: true).push<void>(
+      PageRouteBuilder<void>(
+        opaque: true,
+        transitionDuration: const Duration(milliseconds: 220),
+        reverseTransitionDuration: const Duration(milliseconds: 160),
+        pageBuilder: (context, animation, secondaryAnimation) =>
+            LandscapeReelViewer(clipId: clipId),
+        transitionsBuilder: (context, animation, secondaryAnimation, child) =>
+            FadeTransition(opacity: animation, child: child),
+      ),
+    );
+  }
+
+  @override
+  ConsumerState<LandscapeReelViewer> createState() =>
+      _LandscapeReelViewerState();
+}
+
+class _LandscapeReelViewerState extends ConsumerState<LandscapeReelViewer> {
+  bool _controlsVisible = true;
+  bool _paused = false;
+  VideoPlayerController? _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    SystemChrome.setPreferredOrientations(const [
+      DeviceOrientation.landscapeLeft,
+      DeviceOrientation.landscapeRight,
+    ]);
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+  }
+
+  @override
+  void dispose() {
+    SystemChrome.setPreferredOrientations(const [DeviceOrientation.portraitUp]);
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    super.dispose();
+  }
+
+  void _togglePlayback() {
+    setState(() => _paused = !_paused);
+    final controller = _controller;
+    if (controller == null) return;
+    if (_paused) {
+      controller.pause();
+    } else {
+      controller.play();
+    }
+  }
+
+  void _seekTo(Duration duration, double value) {
+    _controller?.seekTo(duration * value.clamp(0.0, 1.0));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final clips = ref.watch(reelsClipsProvider);
+    final interactions = ref.watch(interactionsProvider);
+    final index = clips.indexWhere((clip) => clip.id == widget.clipId);
+
+    if (index < 0) {
+      return const Scaffold(backgroundColor: Colors.black);
+    }
+    final clip = clips[index];
+    final isMuted = clip.isMuted;
+    final isLiked = interactions.isLiked(clip.id);
+    final isSaved = interactions.isSaved(clip.id);
+    final controller = _controller;
+
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: const SystemUiOverlayStyle(
+        statusBarColor: Colors.transparent,
+        statusBarIconBrightness: Brightness.light,
+        systemNavigationBarColor: Colors.transparent,
+        systemNavigationBarIconBrightness: Brightness.light,
+      ),
+      child: Scaffold(
+        backgroundColor: Colors.black,
+        body: Stack(
+          fit: StackFit.expand,
+          children: [
+            GalleryVideoView(
+              video: clip.video,
+              active: !_paused,
+              muted: isMuted,
+              alwaysContain: true,
+              enableTapToggle: false,
+              onControllerReady: (value) {
+                if (!mounted) return;
+                setState(() => _controller = value);
+              },
+            ),
+            Positioned.fill(
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () =>
+                    setState(() => _controlsVisible = !_controlsVisible),
+              ),
+            ),
+            AnimatedOpacity(
+              opacity: _controlsVisible ? 1 : 0,
+              duration: const Duration(milliseconds: 160),
+              child: IgnorePointer(
+                ignoring: !_controlsVisible,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    Positioned(
+                      top: 0,
+                      left: 0,
+                      right: 0,
+                      child: _LandscapeTopBar(clip: clip),
+                    ),
+                    Center(
+                      child: _PlayerButton(
+                        icon: _paused
+                            ? MaterialSymbols.playArrow
+                            : MaterialSymbols.pause,
+                        semanticLabel: _paused ? 'Resume video' : 'Pause video',
+                        onTap: _togglePlayback,
+                      ),
+                    ),
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      bottom: 0,
+                      child: controller == null || !controller.value.isInitialized
+                          ? _LandscapeBottomBar(
+                              clip: clip,
+                              position: Duration.zero,
+                              duration: clip.video.duration,
+                              isMuted: isMuted,
+                              isLiked: isLiked,
+                              isSaved: isSaved,
+                              onToggleMute: () => ref
+                                  .read(interactionsProvider.notifier)
+                                  .toggleMute(clip.id),
+                              onToggleLike: () => ref
+                                  .read(interactionsProvider.notifier)
+                                  .toggleLike(clip.id),
+                              onToggleSave: () => ref
+                                  .read(interactionsProvider.notifier)
+                                  .toggleSave(clip.id),
+                              onSeek: (_) {},
+                            )
+                          : ValueListenableBuilder<VideoPlayerValue>(
+                              valueListenable: controller,
+                              builder: (context, value, _) {
+                                final duration =
+                                    value.duration.inMilliseconds > 0
+                                    ? value.duration
+                                    : clip.video.duration;
+                                return _LandscapeBottomBar(
+                                  clip: clip,
+                                  position: value.position,
+                                  duration: duration,
+                                  isMuted: isMuted,
+                                  isLiked: isLiked,
+                                  isSaved: isSaved,
+                                  onToggleMute: () => ref
+                                      .read(interactionsProvider.notifier)
+                                      .toggleMute(clip.id),
+                                  onToggleLike: () => ref
+                                      .read(interactionsProvider.notifier)
+                                      .toggleLike(clip.id),
+                                  onToggleSave: () => ref
+                                      .read(interactionsProvider.notifier)
+                                      .toggleSave(clip.id),
+                                  onSeek: (fraction) =>
+                                      _seekTo(duration, fraction),
+                                );
+                              },
+                            ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            if (!_controlsVisible)
+              Positioned(
+                top: 16,
+                left: 16,
+                child: _PlayerButton(
+                  compact: true,
+                  icon: MaterialSymbols.arrowBack,
+                  semanticLabel: 'Exit landscape',
+                  onTap: () => Navigator.of(context).maybePop(),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _LandscapeTopBar extends StatelessWidget {
+  const _LandscapeTopBar({required this.clip});
+
+  final ReelClipItem clip;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.tokens;
+
+    return SafeArea(
+      bottom: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(
+          ReelVaultTokens.gutterLg,
+          ReelVaultTokens.gutterSm,
+          ReelVaultTokens.gutterLg,
+          0,
+        ),
+        child: Row(
+          children: [
+            _PlayerButton(
+              compact: true,
+              icon: MaterialSymbols.arrowBack,
+              semanticLabel: 'Exit landscape',
+              onTap: () => Navigator.of(context).maybePop(),
+            ),
+            const SizedBox(width: ReelVaultTokens.gutterMd),
+            ClipOval(
+              child: MediaThumbnail(
+                image: clip.folderAvatar,
+                width: 32,
+                height: 32,
+                decodeSize: 96,
+              ),
+            ),
+            const SizedBox(width: ReelVaultTokens.gutterSm),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    clip.fileName,
+                    style: ReelVaultTypography.titleMd,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  Text(
+                    '${clip.folderName} · ${clip.folderPath}',
+                    style: ReelVaultTypography.labelSm.copyWith(
+                      color: tokens.onSurfaceVariant,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: ReelVaultTokens.gutterSm),
+            _PlayerButton(
+              compact: true,
+              icon: MaterialSymbols.fullscreenExit,
+              semanticLabel: 'Exit fullscreen',
+              onTap: () => Navigator.of(context).maybePop(),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _LandscapeBottomBar extends StatelessWidget {
+  const _LandscapeBottomBar({
+    required this.clip,
+    required this.position,
+    required this.duration,
+    required this.isMuted,
+    required this.isLiked,
+    required this.isSaved,
+    required this.onToggleMute,
+    required this.onToggleLike,
+    required this.onToggleSave,
+    required this.onSeek,
+  });
+
+  final ReelClipItem clip;
+  final Duration position;
+  final Duration duration;
+  final bool isMuted;
+  final bool isLiked;
+  final bool isSaved;
+  final VoidCallback onToggleMute;
+  final VoidCallback onToggleLike;
+  final VoidCallback onToggleSave;
+  final ValueChanged<double> onSeek;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.tokens;
+    final progress = duration.inMilliseconds <= 0
+        ? 0.0
+        : (position.inMilliseconds / duration.inMilliseconds).clamp(0.0, 1.0);
+
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.bottomCenter,
+          end: Alignment.topCenter,
+          colors: [tokens.surface.withValues(alpha: 0.92), Colors.transparent],
+        ),
+      ),
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(
+            ReelVaultTokens.gutterLg,
+            ReelVaultTokens.gutterXl,
+            ReelVaultTokens.gutterLg,
+            ReelVaultTokens.gutterSm,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
+                children: [
+                  Text(
+                    formatClockLabel(position),
+                    style: ReelVaultTypography.monoSm,
+                  ),
+                  const SizedBox(width: ReelVaultTokens.gutterSm),
+                  Expanded(
+                    child: _LandscapeProgressBar(
+                      progress: progress,
+                      onChanged: onSeek,
+                    ),
+                  ),
+                  const SizedBox(width: ReelVaultTokens.gutterSm),
+                  Text(
+                    formatClockLabel(duration),
+                    style: ReelVaultTypography.monoSm.copyWith(
+                      color: tokens.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: ReelVaultTokens.gutterSm),
+              Row(
+                children: [
+                  Icon(
+                    MaterialSymbols.folderOpen,
+                    size: 16,
+                    color: tokens.onSurfaceVariant,
+                  ),
+                  const SizedBox(width: ReelVaultTokens.gutterXs),
+                  Expanded(
+                    child: Text(
+                      '${clip.folderPath} · ${clip.video.resolutionLabel}',
+                      style: ReelVaultTypography.monoSm.copyWith(
+                        color: tokens.onSurfaceVariant,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  _LandscapeAction(
+                    icon: isLiked
+                        ? MaterialSymbols.favoriteFilled
+                        : MaterialSymbols.favorite,
+                    color: isLiked ? tokens.error : tokens.onSurface,
+                    label: 'Like',
+                    onTap: onToggleLike,
+                  ),
+                  const SizedBox(width: ReelVaultTokens.gutterLg),
+                  _LandscapeAction(
+                    icon: isSaved
+                        ? MaterialSymbols.bookmarkFilled
+                        : MaterialSymbols.bookmark,
+                    color: tokens.onSurface,
+                    label: 'Save',
+                    onTap: onToggleSave,
+                  ),
+                  const SizedBox(width: ReelVaultTokens.gutterLg),
+                  _LandscapeAction(
+                    icon: isMuted
+                        ? MaterialSymbols.volumeOff
+                        : MaterialSymbols.volumeUp,
+                    color: tokens.onSurface,
+                    label: isMuted ? 'Muted' : 'Sound',
+                    onTap: onToggleMute,
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _LandscapeProgressBar extends StatelessWidget {
+  const _LandscapeProgressBar({
+    required this.progress,
+    required this.onChanged,
+  });
+
+  final double progress;
+  final ValueChanged<double> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.tokens;
+
+    return Semantics(
+      slider: true,
+      label: 'Landscape video progress',
+      value: '${(progress * 100).round()}%',
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          void update(Offset local) {
+            if (constraints.maxWidth <= 0) return;
+            onChanged((local.dx / constraints.maxWidth).clamp(0.0, 1.0));
+          }
+
+          return GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTapDown: (details) => update(details.localPosition),
+            onHorizontalDragUpdate: (details) => update(details.localPosition),
+            child: SizedBox(
+              height: 20,
+              child: Center(
+                child: Stack(
+                  children: [
+                    Container(
+                      width: constraints.maxWidth,
+                      height: 3,
+                      color: tokens.onSurface.withValues(alpha: 0.3),
+                    ),
+                    Positioned(
+                      left: 0,
+                      top: 0,
+                      width: constraints.maxWidth * progress,
+                      height: 3,
+                      child: ColoredBox(color: tokens.accent),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _LandscapeAction extends StatelessWidget {
+  const _LandscapeAction({
+    required this.icon,
+    required this.color,
+    required this.label,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final Color color;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.tokens;
+
+    return Semantics(
+      button: true,
+      label: label,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 22, color: color),
+            const SizedBox(width: ReelVaultTokens.gutterXs),
+            Text(
+              label,
+              style: ReelVaultTypography.labelSm.copyWith(
+                color: tokens.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _PlayerButton extends StatelessWidget {
+  const _PlayerButton({
+    required this.icon,
+    required this.semanticLabel,
+    required this.onTap,
+    this.compact = false,
+  });
+
+  final IconData icon;
+  final String semanticLabel;
+  final VoidCallback onTap;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.tokens;
+    final size = compact ? 36.0 : 64.0;
+
+    return Semantics(
+      button: true,
+      label: semanticLabel,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: Container(
+          width: size,
+          height: size,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: tokens.frostedSurface,
+            border: Border.all(color: tokens.onSurface.withValues(alpha: 0.25)),
+          ),
+          child: Icon(icon, size: compact ? 20 : 32, color: tokens.onSurface),
+        ),
+      ),
+    );
+  }
+}

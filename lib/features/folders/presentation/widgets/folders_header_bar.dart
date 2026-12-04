@@ -11,8 +11,9 @@ class FoldersHeaderBar extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tokens = context.tokens;
-    final totalClipsLabel =
-        ref.watch(foldersNotifierProvider.select((s) => s.totalClipsLabel));
+    final totalClipsLabel = ref.watch(
+      foldersNotifierProvider.select((s) => s.totalClipsLabel),
+    );
 
     return ColoredBox(
       color: tokens.surface,
@@ -90,8 +91,9 @@ class _FolderFilterPills extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final selectedFilter =
-        ref.watch(foldersNotifierProvider.select((s) => s.selectedFilter));
+    final selectedFilter = ref.watch(
+      foldersNotifierProvider.select((s) => s.selectedFilter),
+    );
 
     return SizedBox(
       height: 28,
@@ -109,9 +111,8 @@ class _FolderFilterPills extends ConsumerWidget {
           return _FolderFilterPillChip(
             label: mode.label,
             isSelected: isSelected,
-            onTap: () => ref
-                .read(foldersNotifierProvider.notifier)
-                .selectFilter(mode),
+            onTap: () =>
+                ref.read(foldersNotifierProvider.notifier).selectFilter(mode),
           );
         },
       ),
@@ -150,9 +151,7 @@ class _FolderFilterPillChip extends StatelessWidget {
             vertical: ReelVaultTokens.gutterXs,
           ),
           decoration: BoxDecoration(
-            color: isSelected
-                ? tokens.onSurface
-                : tokens.surfaceContainerHigh,
+            color: isSelected ? tokens.onSurface : tokens.surfaceContainerHigh,
             borderRadius: BorderRadius.circular(ReelVaultTokens.radiusFull),
             border: isSelected
                 ? null

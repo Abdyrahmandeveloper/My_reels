@@ -1,0 +1,188 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+enum InteractionKind { liked, saved, tagged }
+
+@immutable
+class InteractionEvent {
+  const InteractionEvent({
+    required this.videoId,
+    required this.kind,
+    required this.at,
+    this.tag,
+  });
+
+  final String videoId;
+  final InteractionKind kind;
+  final DateTime at;
+  final String? tag;
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        (other is InteractionEvent &&
+            other.videoId == videoId &&
+            other.kind == kind &&
+            other.at == at &&
+            other.tag == tag);
+  }
+
+  @override
+  int get hashCode => Object.hash(videoId, kind, at, tag);
+}
+
+@immutable
+class InteractionsState {
+  const InteractionsState({
+    this.likedIds = const {},
+    this.savedIds = const {},
+    this.mutedIds = const {},
+    this.hiddenIds = const {},
+    this.renamed = const {},
+    this.tags = const {},
+    this.events = const [],
+  });
+
+  final Set<String> likedIds;
+  final Set<String> savedIds;
+  final Set<String> mutedIds;
+
+  /// Clips removed from the in-app feed (the device file is untouched).
+  final Set<String> hiddenIds;
+  final Map<String, String> renamed;
+  final Map<String, List<String>> tags;
+  final List<InteractionEvent> events;
+
+  bool isLiked(String videoId) => likedIds.contains(videoId);
+  bool isSaved(String videoId) => savedIds.contains(videoId);
+  bool isMuted(String videoId) => mutedIds.contains(videoId);
+  bool isHidden(String videoId) => hiddenIds.contains(videoId);
+
+  String displayName(String videoId, String fallback) =>
+      renamed[videoId] ?? fallback;
+
+  List<String> tagsFor(String videoId) => tags[videoId] ?? const [];
+
+  InteractionsState copyWith({
+    Set<String>? likedIds,
+    Set<String>? savedIds,
+    Set<String>? mutedIds,
+    Set<String>? hiddenIds,
+    Map<String, String>? renamed,
+    Map<String, List<String>>? tags,
+    List<InteractionEvent>? events,
+  }) {
+    return InteractionsState(
+      likedIds: likedIds ?? this.likedIds,
+      savedIds: savedIds ?? this.savedIds,
+      mutedIds: mutedIds ?? this.mutedIds,
+      hiddenIds: hiddenIds ?? this.hiddenIds,
+      renamed: renamed ?? this.renamed,
+      tags: tags ?? this.tags,
+      events: events ?? this.events,
+    );
+  }
+}
+
+final class InteractionsNotifier extends Notifier<InteractionsState> {
+  @override
+  InteractionsState build() => const InteractionsState();
+
+  void toggleLike(String videoId) {
+    final liked = {...state.likedIds};
+    final events = [...state.events];
+    if (liked.remove(videoId)) {
+      events.removeWhere(
+        (event) =>
+            event.videoId == videoId && event.kind == InteractionKind.liked,
+      );
+    } else {
+      liked.add(videoId);
+      events.insert(
+        0,
+        InteractionEvent(
+          videoId: videoId,
+          kind: InteractionKind.liked,
+          at: DateTime.now(),
+        ),
+      );
+    }
+    state = state.copyWith(likedIds: liked, events: events);
+  }
+
+  void toggleSave(String videoId) {
+    final saved = {...state.savedIds};
+    final events = [...state.events];
+    if (saved.remove(videoId)) {
+      events.removeWhere(
+        (event) =>
+            event.videoId == videoId && event.kind == InteractionKind.saved,
+      );
+    } else {
+      saved.add(videoId);
+      events.insert(
+        0,
+        InteractionEvent(
+          videoId: videoId,
+          kind: InteractionKind.saved,
+          at: DateTime.now(),
+        ),
+      );
+    }
+    state = state.copyWith(savedIds: saved, events: events);
+  }
+
+  void setSaved(String videoId, bool saved) {
+    if (state.savedIds.contains(videoId) == saved) return;
+    toggleSave(videoId);
+  }
+
+  void toggleMute(String videoId) {
+    final muted = {...state.mutedIds};
+    if (!muted.remove(videoId)) muted.add(videoId);
+    state = state.copyWith(mutedIds: muted);
+  }
+
+  void rename(String videoId, String fileName) {
+    state = state.copyWith(
+      renamed: {...state.renamed, videoId: fileName},
+    );
+  }
+
+  void updateTags(String videoId, List<String> newTags) {
+    final previous = state.tags[videoId] ?? const <String>[];
+    final added = [
+      for (final tag in newTags)
+        if (!previous.contains(tag)) tag,
+    ];
+    final events = [...state.events];
+    for (final tag in added) {
+      events.insert(
+        0,
+        InteractionEvent(
+          videoId: videoId,
+          kind: InteractionKind.tagged,
+          at: DateTime.now(),
+          tag: tag,
+        ),
+      );
+    }
+    state = state.copyWith(
+      tags: {...state.tags, videoId: List.unmodifiable(newTags)},
+      events: events,
+    );
+  }
+
+  void hide(String videoId) {
+    state = state.copyWith(hiddenIds: {...state.hiddenIds, videoId});
+  }
+
+  void restoreAll() {
+    state = const InteractionsState();
+  }
+}
+
+final interactionsProvider =
+    NotifierProvider<InteractionsNotifier, InteractionsState>(
+      InteractionsNotifier.new,
+    );

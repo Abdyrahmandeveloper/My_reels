@@ -1,0 +1,86 @@
+name: Android APK
+
+# Builds an installable release APK on every push to master/main, on pull
+# requests and on demand from the Actions tab.
+on:
+  push:
+    branches: [master, main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-apk:
+    name: Build release APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          # The action splits this input on spaces, so keep it on one line.
+          packages: 'platform-tools platforms;android-36 build-tools;36.0.0 ndk;27.0.12077973'
+
+      - name: Set up Gradle cache
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.41.4'
+          channel: stable
+          cache: true
+
+      - name: Show toolchain versions
+        run: |
+          flutter --version
+          flutter doctor -v
+
+      - name: Install Dart packages
+        run: flutter pub get
+
+      - name: Analyze
+        run: flutter analyze
+
+      - name: Run widget tests
+        run: flutter test
+
+      # Release builds currently use the debug signing key configured in
+      # android/app/build.gradle.kts, so this APK can be sideloaded but is not
+      # Play Store ready. Add a keystore and key.properties before publishing.
+      - name: Build release APK
+        run: flutter build apk --release --no-pub
+
+      - name: Collect APK
+        run: |
+          mkdir -p dist
+          VERSION=$(sed -n 's/^version: //p' pubspec.yaml | cut -d+ -f1)
+          cp build/app/outputs/flutter-apk/app-release.apk \
+            "dist/my-reels-${VERSION}-${GITHUB_SHA::7}.apk"
+          sha256sum dist/*.apk > dist/SHA256SUMS.txt
+          ls -lh dist
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: my-reels-apk-${{ github.sha }}
+          path: dist/
+          if-no-files-found: error
+          retention-days: 14

@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:my_reels/features/library/domain/gallery_models.dart';
 
 @immutable
 class ExploreFilterPill {
@@ -30,17 +31,19 @@ class ExploreVideoTile {
   const ExploreVideoTile({
     required this.id,
     required this.title,
-    required this.thumbnailAsset,
+    required this.thumbnail,
     required this.durationLabel,
     required this.categories,
+    required this.folderName,
     this.isTallReel = false,
   });
 
   final String id;
   final String title;
-  final String thumbnailAsset;
+  final MediaImage thumbnail;
   final String durationLabel;
   final List<String> categories;
+  final String folderName;
   final bool isTallReel;
 
   @override
@@ -49,21 +52,23 @@ class ExploreVideoTile {
         (other is ExploreVideoTile &&
             other.id == id &&
             other.title == title &&
-            other.thumbnailAsset == thumbnailAsset &&
+            other.thumbnail == thumbnail &&
             other.durationLabel == durationLabel &&
             listEquals(other.categories, categories) &&
+            other.folderName == folderName &&
             other.isTallReel == isTallReel);
   }
 
   @override
   int get hashCode => Object.hash(
-        id,
-        title,
-        thumbnailAsset,
-        durationLabel,
-        Object.hashAll(categories),
-        isTallReel,
-      );
+    id,
+    title,
+    thumbnail,
+    durationLabel,
+    Object.hashAll(categories),
+    folderName,
+    isTallReel,
+  );
 }
 
 @immutable
@@ -100,6 +105,7 @@ class SearchState {
     required this.query,
     required this.selectedFilterId,
     required this.pills,
+    required this.tiles,
     required this.placedTiles,
     required this.totalRows,
   });
@@ -107,6 +113,7 @@ class SearchState {
   final String query;
   final String selectedFilterId;
   final List<ExploreFilterPill> pills;
+  final List<ExploreVideoTile> tiles;
   final List<PlacedExploreTile> placedTiles;
   final int totalRows;
 
@@ -114,6 +121,7 @@ class SearchState {
     String? query,
     String? selectedFilterId,
     List<ExploreFilterPill>? pills,
+    List<ExploreVideoTile>? tiles,
     List<PlacedExploreTile>? placedTiles,
     int? totalRows,
   }) {
@@ -121,6 +129,7 @@ class SearchState {
       query: query ?? this.query,
       selectedFilterId: selectedFilterId ?? this.selectedFilterId,
       pills: pills ?? this.pills,
+      tiles: tiles ?? this.tiles,
       placedTiles: placedTiles ?? this.placedTiles,
       totalRows: totalRows ?? this.totalRows,
     );
@@ -133,16 +142,18 @@ class SearchState {
             other.query == query &&
             other.selectedFilterId == selectedFilterId &&
             listEquals(other.pills, pills) &&
+            listEquals(other.tiles, tiles) &&
             listEquals(other.placedTiles, placedTiles) &&
             other.totalRows == totalRows);
   }
 
   @override
   int get hashCode => Object.hash(
-        query,
-        selectedFilterId,
-        Object.hashAll(pills),
-        Object.hashAll(placedTiles),
-        totalRows,
-      );
+    query,
+    selectedFilterId,
+    Object.hashAll(pills),
+    Object.hashAll(tiles),
+    Object.hashAll(placedTiles),
+    totalRows,
+  );
 }
