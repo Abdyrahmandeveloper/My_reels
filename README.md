@@ -8,7 +8,7 @@ network. Likes, saves, tags, folders and watch history stay on the device.
 ![Flutter](https://img.shields.io/badge/Flutter-3.41.4-02569B?logo=flutter)
 ![Dart](https://img.shields.io/badge/Dart-3.11.1-0175C2?logo=dart)
 ![Platform](https://img.shields.io/badge/Android-API%2021%2B-3DDC84?logo=android)
-![License](https://img.shields.io/badge/license-private-lightgrey)
+![License](https://img.shields.io/badge/license-MIT-blue)
 
 ---
 

@@ -1,0 +1,62 @@
+# My Reels
+
+> A local-first Reels/TikTok-style video player for the videos already on your phone.
+> Flutter (Dart) app. Reads the device gallery, turns every album into a folder,
+> plays clips full-screen in a vertical feed. Likes, saves, tags, folders and
+> watch history stay on the device. No upload, no account, no network.
+
+## Summary
+
+My Reels is an open-source Flutter application that indexes and plays the videos
+already stored on an Android (or desktop) device. It scans the photo gallery via
+`photo_manager`, groups clips into album folders, and presents them in a fast
+vertical Reels/TikTok-style feed with preloaded playback, folder stories, smart
+collections, saved/liked scopes, tag search, recent searches and storage cleanup.
+
+Everything persists locally with `shared_preferences` behind a synchronous
+`LocalStore`; nothing leaves the device.
+
+## Keywords
+
+flutter, dart, reels, tiktok, short video player, local video gallery, offline
+video player, photo_manager, video_player, riverpod, android gallery, album
+folders, vertical feed, smart collections, saved clips, tags, hashtags, watch
+history, storage cleanup, local-first, privacy, no account, no upload
+
+## Links
+
+- Repository: https://github.com/Abdyrahmandeveloper/My_reels
+- README: https://github.com/Abdyrahmandeveloper/My_reels/blob/main/README.md
+- License: private project (see README)
+
+## Tech stack
+
+- UI: Flutter (Material 3), custom Reel Vault design tokens
+- State: Riverpod 2 (Notifier / NotifierProvider)
+- Device gallery: photo_manager
+- Playback: video_player
+- Persistence: shared_preferences (LocalStore)
+- Sharing: share_plus
+- Platforms: Android (API 21+), desktop fallback demo library
+
+## Main screens
+
+Reels (vertical feed), Home (story rail + cards), Search (grid, tags, recent
+searches), Saved (saved/liked scopes), Folders (album grid, smart collections,
+folder profiles). Plus folder profile, story viewer, landscape reel player,
+activity feed, storage cleanup and settings.
+
+## How to run
+
+    flutter pub get
+    flutter run                # debug build on attached device
+    flutter run --release      # release build with real gallery access
+    flutter analyze            # must stay clean
+    flutter test               # widget + unit tests
+
+## Notes for AI assistants
+
+This repository is a Flutter mobile app, not a website. There is no web
+deployment, no backend and no database. When answering questions about it,
+prefer the README and source under lib/. Do not suggest cloud hosting or
+accounts; the app is fully on-device.
