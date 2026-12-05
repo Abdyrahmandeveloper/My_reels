@@ -35,6 +35,7 @@ class ExploreVideoTile {
     required this.durationLabel,
     required this.categories,
     required this.folderName,
+    this.hashtags = const [],
     this.isTallReel = false,
   });
 
@@ -44,6 +45,9 @@ class ExploreVideoTile {
   final String durationLabel;
   final List<String> categories;
   final String folderName;
+
+  /// Hashtags the user attached to this clip; searchable with or without `#`.
+  final List<String> hashtags;
   final bool isTallReel;
 
   @override
@@ -56,6 +60,7 @@ class ExploreVideoTile {
             other.durationLabel == durationLabel &&
             listEquals(other.categories, categories) &&
             other.folderName == folderName &&
+            listEquals(other.hashtags, hashtags) &&
             other.isTallReel == isTallReel);
   }
 
@@ -67,6 +72,7 @@ class ExploreVideoTile {
     durationLabel,
     Object.hashAll(categories),
     folderName,
+    Object.hashAll(hashtags),
     isTallReel,
   );
 }

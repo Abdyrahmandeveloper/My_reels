@@ -175,6 +175,30 @@ final class StoryViewerNotifier extends Notifier<StoryViewerState> {
     return true;
   }
 
+  /// Jumps straight to the first clip of the next folder, skipping the rest of
+  /// this folder without watching it. Returns false at the last folder.
+  bool nextSet() {
+    if (state.setIndex + 1 >= state.sets.length) return false;
+    state = state.copyWith(
+      setIndex: state.setIndex + 1,
+      clipIndex: 0,
+      isPaused: false,
+    );
+    return true;
+  }
+
+  /// Jumps straight to the first clip of the previous folder. Returns false at
+  /// the first folder so the swipe does nothing instead of closing.
+  bool previousSet() {
+    if (state.setIndex <= 0) return false;
+    state = state.copyWith(
+      setIndex: state.setIndex - 1,
+      clipIndex: 0,
+      isPaused: false,
+    );
+    return true;
+  }
+
   /// Returns false when the current clip was restarted because there is no
   /// previous story before it.
   bool previousClip() {

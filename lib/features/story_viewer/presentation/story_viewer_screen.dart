@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:my_reels/features/library/presentation/interactions_notifier.dart';
+import 'package:my_reels/features/library/presentation/video_preload_cache.dart';
 import 'package:my_reels/features/library/presentation/widgets/gallery_video_view.dart';
 import 'package:my_reels/features/library/presentation/widgets/media_thumbnail.dart';
 import 'package:my_reels/features/reels_feed/presentation/open_video_as_reel.dart';
@@ -57,10 +58,24 @@ class _StoryViewerScreenState extends ConsumerState<StoryViewerScreen>
   }
 
   void _startCurrentClip() {
-    final clip = ref.read(storyViewerProvider).currentClip;
+    final state = ref.read(storyViewerProvider);
+    final clip = state.currentClip;
     if (clip == null) return;
+    _preloadFollowingClip(state);
     _progress.duration = clip.playDuration;
     _progress.forward(from: 0);
+  }
+
+  /// Warms the next story clip so tapping through a folder never shows a dark
+  /// frame while its player opens the file.
+  void _preloadFollowingClip(StoryViewerState state) {
+    final set = state.currentSet;
+    if (set == null) return;
+    final nextIndex = state.clipIndex + 1;
+    if (nextIndex >= set.clips.length) return;
+    final nextVideo = set.clips[nextIndex].video;
+    if (nextVideo == null) return;
+    VideoPreloadCache.instance.preload(nextVideo, muted: state.isMuted);
   }
 
   void _syncToCurrentClip() {
@@ -68,6 +83,7 @@ class _StoryViewerScreenState extends ConsumerState<StoryViewerScreen>
     final state = ref.read(storyViewerProvider);
     final clip = state.currentClip;
     if (clip == null) return;
+    _preloadFollowingClip(state);
     _progress.duration = clip.playDuration;
     if (state.isPaused) {
       _progress.stop();
@@ -98,6 +114,18 @@ class _StoryViewerScreenState extends ConsumerState<StoryViewerScreen>
     if (!moved) {
       _progress.forward(from: 0);
     }
+  }
+
+  /// Swipe right: skip the rest of this folder and open the next one at its
+  /// first clip, without watching the clips in between.
+  void _nextFolder() {
+    ref.read(storyViewerProvider.notifier).nextSet();
+  }
+
+  /// Swipe left: open the previous folder at its first clip. At the first
+  /// folder the swipe does nothing.
+  void _previousFolder() {
+    ref.read(storyViewerProvider.notifier).previousSet();
   }
 
   void _togglePause() {
@@ -157,8 +185,10 @@ class _StoryViewerScreenState extends ConsumerState<StoryViewerScreen>
     final set = state.currentSet;
     final clip = state.currentClip;
 
-    ref.listen<String?>(
-      storyViewerProvider.select((value) => value.currentClip?.id),
+    ref.listen<String>(
+      storyViewerProvider.select(
+        (value) => '${value.setIndex}:${value.clipIndex}',
+      ),
       (previous, next) {
         if (previous == next) return;
         WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -208,6 +238,8 @@ class _StoryViewerScreenState extends ConsumerState<StoryViewerScreen>
                       child: _StoryTapZones(
                         onPrevious: _previous,
                         onNext: _next,
+                        onPreviousFolder: _previousFolder,
+                        onNextFolder: _nextFolder,
                         onPressStart: _handlePressStart,
                         onPressEnd: _handlePressEnd,
                       ),
@@ -270,38 +302,53 @@ class _StoryTapZones extends StatelessWidget {
   const _StoryTapZones({
     required this.onPrevious,
     required this.onNext,
+    required this.onPreviousFolder,
+    required this.onNextFolder,
     required this.onPressStart,
     required this.onPressEnd,
   });
 
   final VoidCallback onPrevious;
   final VoidCallback onNext;
+  final VoidCallback onPreviousFolder;
+  final VoidCallback onNextFolder;
   final VoidCallback onPressStart;
   final VoidCallback onPressEnd;
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Expanded(
-          flex: 32,
-          child: _StoryTapZone(
-            semanticLabel: 'Previous story',
-            onTap: onPrevious,
-            onPressStart: onPressStart,
-            onPressEnd: onPressEnd,
+    return GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      onHorizontalDragEnd: (details) {
+        final velocity = details.primaryVelocity ?? 0;
+        if (velocity > 250) {
+          onNextFolder();
+        } else if (velocity < -250) {
+          onPreviousFolder();
+        }
+      },
+      child: Row(
+        children: [
+          Expanded(
+            flex: 32,
+            child: _StoryTapZone(
+              semanticLabel: 'Previous story',
+              onTap: onPrevious,
+              onPressStart: onPressStart,
+              onPressEnd: onPressEnd,
+            ),
           ),
-        ),
-        Expanded(
-          flex: 68,
-          child: _StoryTapZone(
-            semanticLabel: 'Next story',
-            onTap: onNext,
-            onPressStart: onPressStart,
-            onPressEnd: onPressEnd,
+          Expanded(
+            flex: 68,
+            child: _StoryTapZone(
+              semanticLabel: 'Next story',
+              onTap: onNext,
+              onPressStart: onPressStart,
+              onPressEnd: onPressEnd,
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }

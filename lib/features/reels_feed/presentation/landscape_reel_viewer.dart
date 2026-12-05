@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -36,9 +38,14 @@ class LandscapeReelViewer extends ConsumerStatefulWidget {
 }
 
 class _LandscapeReelViewerState extends ConsumerState<LandscapeReelViewer> {
+  static const Duration _seekStep = Duration(seconds: 10);
+  static const Duration _seekFeedbackDuration = Duration(milliseconds: 650);
+
   bool _controlsVisible = true;
   bool _paused = false;
   VideoPlayerController? _controller;
+  int _seekDirection = 0;
+  Timer? _seekFeedbackTimer;
 
   @override
   void initState() {
@@ -52,6 +59,7 @@ class _LandscapeReelViewerState extends ConsumerState<LandscapeReelViewer> {
 
   @override
   void dispose() {
+    _seekFeedbackTimer?.cancel();
     SystemChrome.setPreferredOrientations(const [DeviceOrientation.portraitUp]);
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     super.dispose();
@@ -70,6 +78,30 @@ class _LandscapeReelViewerState extends ConsumerState<LandscapeReelViewer> {
 
   void _seekTo(Duration duration, double value) {
     _controller?.seekTo(duration * value.clamp(0.0, 1.0));
+  }
+
+  /// Double-tap seek, YouTube style: the left half rewinds and the right half
+  /// jumps forward. The target is clamped inside the clip.
+  void _seekBy(Duration offset, int direction) {
+    final controller = _controller;
+    if (controller == null || !controller.value.isInitialized) return;
+    final durationMs = controller.value.duration.inMilliseconds;
+    if (durationMs <= 0) return;
+    final targetMs = (controller.value.position + offset).inMilliseconds.clamp(
+      0,
+      durationMs,
+    );
+    controller.seekTo(Duration(milliseconds: targetMs));
+    _showSeekFeedback(direction);
+  }
+
+  void _showSeekFeedback(int direction) {
+    _seekFeedbackTimer?.cancel();
+    setState(() => _seekDirection = direction);
+    _seekFeedbackTimer = Timer(_seekFeedbackDuration, () {
+      if (!mounted) return;
+      setState(() => _seekDirection = 0);
+    });
   }
 
   @override
@@ -115,8 +147,50 @@ class _LandscapeReelViewerState extends ConsumerState<LandscapeReelViewer> {
                 behavior: HitTestBehavior.opaque,
                 onTap: () =>
                     setState(() => _controlsVisible = !_controlsVisible),
+                onDoubleTapDown: (details) {
+                  final forward =
+                      details.localPosition.dx >=
+                      MediaQuery.sizeOf(context).width / 2;
+                  _seekBy(forward ? _seekStep : -_seekStep, forward ? 1 : -1);
+                },
+                onDoubleTap: () {},
               ),
             ),
+            if (_seekDirection != 0)
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: Align(
+                    alignment: _seekDirection > 0
+                        ? Alignment.centerRight
+                        : Alignment.centerLeft,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: ReelVaultTokens.gutterXl * 2,
+                      ),
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.55),
+                          borderRadius: BorderRadius.circular(
+                            ReelVaultTokens.radiusFull,
+                          ),
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: ReelVaultTokens.gutterLg,
+                            vertical: ReelVaultTokens.gutterMd,
+                          ),
+                          child: Text(
+                            _seekDirection > 0 ? '+10s' : '-10s',
+                            style: ReelVaultTypography.titleMd.copyWith(
+                              color: Colors.white,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
             AnimatedOpacity(
               opacity: _controlsVisible ? 1 : 0,
               duration: const Duration(milliseconds: 160),

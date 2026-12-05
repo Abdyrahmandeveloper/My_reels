@@ -4,6 +4,7 @@ import 'package:my_reels/core/icons/material_symbols.dart';
 import 'package:my_reels/features/library/presentation/widgets/media_thumbnail.dart';
 import 'package:my_reels/features/reels_feed/presentation/open_video_as_reel.dart';
 import 'package:my_reels/features/search/domain/search_models.dart';
+import 'package:my_reels/features/search/presentation/recent_searches_notifier.dart';
 import 'package:my_reels/features/search/presentation/search_notifier.dart';
 import 'package:my_reels/theme/reel_vault_tokens.dart';
 
@@ -70,7 +71,13 @@ class _ExploreVideoTileCard extends ConsumerWidget {
       label: tile.title,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: () => openVideoAsReel(ref, videoId: tile.id, folderId: 'all'),
+        onTap: () {
+          final query = ref.read(searchNotifierProvider).query.trim();
+          if (query.length >= 2) {
+            ref.read(recentSearchesProvider.notifier).record(query);
+          }
+          openVideoAsReel(ref, videoId: tile.id, folderId: 'all');
+        },
         child: ClipRRect(
           borderRadius: BorderRadius.circular(ReelVaultTokens.radiusSm),
           child: ColoredBox(

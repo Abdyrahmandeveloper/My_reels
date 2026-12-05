@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:my_reels/core/icons/material_symbols.dart';
 import 'package:my_reels/features/search/domain/search_models.dart';
+import 'package:my_reels/features/search/presentation/recent_searches_notifier.dart';
 import 'package:my_reels/features/search/presentation/search_notifier.dart';
 import 'package:my_reels/theme/reel_vault_tokens.dart';
 
@@ -43,6 +44,23 @@ class _SearchHeaderBarState extends ConsumerState<SearchHeaderBar> {
     if (_hasFocus != _focusNode.hasFocus) {
       setState(() => _hasFocus = _focusNode.hasFocus);
     }
+    if (!_focusNode.hasFocus) _rememberQuery(_controller.text);
+  }
+
+  /// Stores the query in "Recent searches" once it is a real search, not a
+  /// half-typed word.
+  void _rememberQuery(String value) {
+    final query = value.trim();
+    if (query.length < 2) return;
+    ref.read(recentSearchesProvider.notifier).record(query);
+  }
+
+  void _applyRecent(String query) {
+    _controller.text = query;
+    _controller.selection = TextSelection.collapsed(offset: query.length);
+    ref.read(searchNotifierProvider.notifier).setQuery(query);
+    _rememberQuery(query);
+    _focusNode.requestFocus();
   }
 
   @override
@@ -112,6 +130,7 @@ class _SearchHeaderBarState extends ConsumerState<SearchHeaderBar> {
                         onChanged: (value) => ref
                             .read(searchNotifierProvider.notifier)
                             .setQuery(value),
+                        onSubmitted: _rememberQuery,
                         style: ReelVaultTypography.bodyMd.copyWith(
                           color: tokens.onSurface,
                         ),
@@ -155,8 +174,117 @@ class _SearchHeaderBarState extends ConsumerState<SearchHeaderBar> {
             ),
             const SizedBox(height: ReelVaultTokens.gutterMd),
             const _ExploreFilterPills(),
+            _RecentSearchesRow(onSelect: _applyRecent),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _RecentSearchesRow extends ConsumerWidget {
+  const _RecentSearchesRow({required this.onSelect});
+
+  final ValueChanged<String> onSelect;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final tokens = context.tokens;
+    final hasQuery = ref.watch(
+      searchNotifierProvider.select((s) => s.query.isNotEmpty),
+    );
+    final recent = ref.watch(recentSearchesProvider);
+    if (hasQuery || recent.isEmpty) return const SizedBox.shrink();
+
+    return Padding(
+      padding: const EdgeInsets.only(top: ReelVaultTokens.gutterMd),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: ReelVaultTokens.gutterLg,
+            ),
+            child: Row(
+              children: [
+                Icon(
+                  MaterialSymbols.search,
+                  size: 16,
+                  color: tokens.onSurfaceVariant,
+                ),
+                const SizedBox(width: ReelVaultTokens.gutterXs),
+                Expanded(
+                  child: Text(
+                    'Recent searches',
+                    style: ReelVaultTypography.labelMd.copyWith(
+                      color: tokens.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+                Semantics(
+                  button: true,
+                  label: 'Clear recent searches',
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () =>
+                        ref.read(recentSearchesProvider.notifier).clear(),
+                    child: Text(
+                      'Clear',
+                      style: ReelVaultTypography.labelSm.copyWith(
+                        color: tokens.accent,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: ReelVaultTokens.gutterSm),
+          SizedBox(
+            height: 30,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(
+                horizontal: ReelVaultTokens.gutterLg,
+              ),
+              itemCount: recent.length,
+              separatorBuilder: (_, _) =>
+                  const SizedBox(width: ReelVaultTokens.gutterSm),
+              itemBuilder: (context, index) {
+                final query = recent[index];
+                return Semantics(
+                  button: true,
+                  label: 'Search $query again',
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => onSelect(query),
+                    child: Container(
+                      alignment: Alignment.center,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: ReelVaultTokens.gutterMd,
+                      ),
+                      decoration: BoxDecoration(
+                        color: tokens.surfaceContainerHigh,
+                        borderRadius: BorderRadius.circular(
+                          ReelVaultTokens.radiusFull,
+                        ),
+                        border: Border.all(
+                          color: tokens.outlineVariant.withValues(alpha: 0.5),
+                        ),
+                      ),
+                      child: Text(
+                        query,
+                        style: ReelVaultTypography.labelMd.copyWith(
+                          color: tokens.onSurface,
+                        ),
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+        ],
       ),
     );
   }

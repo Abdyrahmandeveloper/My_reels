@@ -13,6 +13,22 @@ void openSearch(WidgetRef ref) {
   ref.read(appNavTabProvider.notifier).selectTab(AppNavTab.search);
 }
 
+/// A tile matches when its file name, folder or one of its tags contains the
+/// query. Tags are stored with a leading `#`, but searching "sunset" or
+/// "#sunset" both hit the same clip.
+bool exploreTileMatches(ExploreVideoTile tile, String normalizedQuery) {
+  if (normalizedQuery.isEmpty) return true;
+  final query = normalizedQuery.startsWith('#')
+      ? normalizedQuery.substring(1)
+      : normalizedQuery;
+  if (query.isEmpty) return true;
+  return tile.title.toLowerCase().contains(query) ||
+      tile.folderName.toLowerCase().contains(query) ||
+      tile.hashtags.any(
+        (tag) => tag.toLowerCase().replaceFirst('#', '').contains(query),
+      );
+}
+
 /// Places filtered tiles using CSS Grid auto-placement (`grid-cols-3`, `row-span-2`).
 ({List<PlacedExploreTile> placed, int totalRows}) _placeTiles({
   required List<ExploreVideoTile> tiles,
@@ -24,9 +40,7 @@ void openSearch(WidgetRef ref) {
     for (final tile in tiles)
       if ((selectedFilterId == 'all' ||
               tile.categories.contains(selectedFilterId)) &&
-          (normalizedQuery.isEmpty ||
-              tile.title.toLowerCase().contains(normalizedQuery) ||
-              tile.folderName.toLowerCase().contains(normalizedQuery)))
+          exploreTileMatches(tile, normalizedQuery))
         tile,
   ];
 
@@ -125,7 +139,7 @@ final class SearchNotifier extends Notifier<SearchState> {
             video.folderIds.any(prefs.isInFeed))
           ExploreVideoTile(
             id: video.id,
-            title: video.fileName,
+            title: interactions.displayName(video.id, video.fileName),
             thumbnail: video.thumbnail,
             durationLabel: video.durationLabel,
             folderName: video.folderName,
@@ -133,6 +147,7 @@ final class SearchNotifier extends Notifier<SearchState> {
               ...video.folderIds,
               if (interactions.isLiked(video.id)) 'liked',
             ],
+            hashtags: List.unmodifiable(interactions.tagsFor(video.id)),
             isTallReel: video.isPortrait,
           ),
     ];

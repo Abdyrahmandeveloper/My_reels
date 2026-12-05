@@ -2,6 +2,7 @@ import 'dart:ui';
 
 import 'package:flutter/material.dart';
 import 'package:my_reels/features/library/domain/gallery_models.dart';
+import 'package:my_reels/features/library/presentation/video_preload_cache.dart';
 import 'package:my_reels/features/library/presentation/widgets/media_thumbnail.dart';
 import 'package:video_player/video_player.dart';
 
@@ -151,10 +152,17 @@ class _GalleryVideoViewState extends State<GalleryVideoView>
       return;
     }
     try {
-      final file = await widget.video.entity!.file;
-      if (file == null) throw StateError('Video file is unavailable');
-      final controller = VideoPlayerController.file(file);
-      await controller.initialize();
+      final preloaded = VideoPreloadCache.instance.take(widget.video.id);
+      final VideoPlayerController controller;
+      if (preloaded != null) {
+        controller = preloaded;
+      } else {
+        final file = await widget.video.entity!.file;
+        if (file == null) throw StateError('Video file is unavailable');
+        final created = VideoPlayerController.file(file);
+        await created.initialize();
+        controller = created;
+      }
       if (_disposed || !mounted || token != _loadToken) {
         await controller.dispose();
         return;
@@ -259,6 +267,10 @@ class _GalleryVideoViewState extends State<GalleryVideoView>
       children: [
         if (!cover && widget.showBackdrop)
           MediaBackdrop(image: widget.video.thumbnail)
+        else if (cover)
+          // Keep the poster frame under the video so the first decoded frame
+          // fades in instead of a dark rectangle while the decoder warms up.
+          MediaThumbnail(image: widget.video.thumbnail, decodeSize: 900)
         else
           const ColoredBox(color: Color(0xFF0B0D10)),
         if (cover)

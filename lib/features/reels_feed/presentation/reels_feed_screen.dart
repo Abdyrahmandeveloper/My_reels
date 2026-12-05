@@ -4,6 +4,8 @@ import 'package:my_reels/core/icons/material_symbols.dart';
 import 'package:my_reels/core/navigation/app_nav.dart';
 import 'package:my_reels/core/navigation/app_route_observer.dart';
 import 'package:my_reels/features/library/presentation/library_prefs_notifier.dart';
+import 'package:my_reels/features/library/presentation/video_preload_cache.dart';
+import 'package:my_reels/features/reels_feed/domain/reels_feed_models.dart';
 import 'package:my_reels/features/reels_feed/presentation/reels_feed_notifier.dart';
 import 'package:my_reels/features/reels_feed/presentation/widgets/reels_clip_page.dart';
 import 'package:my_reels/features/reels_feed/presentation/widgets/reels_top_header.dart';
@@ -22,6 +24,7 @@ class _ReelsFeedScreenState extends ConsumerState<ReelsFeedScreen>
   int _currentIndex = 0;
   String? _handledFocusId;
   String? _feedKey;
+  String? _preloadKey;
   bool _routeVisible = true;
   bool _routeSubscribed = false;
 
@@ -72,9 +75,30 @@ class _ReelsFeedScreenState extends ConsumerState<ReelsFeedScreen>
   /// clip without tearing down the live video controllers.
   void _resetFeed() {
     _currentIndex = 0;
+    _preloadKey = null;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !_controller.hasClients) return;
       _controller.jumpToPage(0);
+    });
+  }
+
+  /// Warms the players of the following clips (and the previous one) so a
+  /// swipe starts playing immediately instead of sitting on a dark frame.
+  void _schedulePreload(List<ReelClipItem> clips, int index) {
+    if (clips.isEmpty) return;
+    final key = '${clips[index].id}:$index:${clips.length}';
+    if (_preloadKey == key) return;
+    _preloadKey = key;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      for (final offset in const [1, 2, -1]) {
+        final target = index + offset;
+        if (target < 0 || target >= clips.length) continue;
+        VideoPreloadCache.instance.preload(
+          clips[target].video,
+          muted: clips[target].isMuted,
+        );
+      }
     });
   }
 
@@ -128,7 +152,9 @@ class _ReelsFeedScreenState extends ConsumerState<ReelsFeedScreen>
                   ),
                   const SizedBox(height: ReelVaultTokens.gutterMd),
                   Text(
-                    inFolder ? 'No videos in this selection' : 'No videos found',
+                    inFolder
+                        ? 'No videos in this selection'
+                        : 'No videos found',
                     style: ReelVaultTypography.titleLg,
                     textAlign: TextAlign.center,
                   ),
@@ -179,6 +205,7 @@ class _ReelsFeedScreenState extends ConsumerState<ReelsFeedScreen>
     }
 
     final pageIndex = _currentIndex.clamp(0, clips.length - 1);
+    _schedulePreload(clips, pageIndex);
 
     return Stack(
       children: [
@@ -233,11 +260,7 @@ class ReelsSnapScrollPhysics extends PageScrollPhysics {
     }
 
     return ScrollSpringSimulation(
-      SpringDescription.withDampingRatio(
-        mass: 0.3,
-        stiffness: 640,
-        ratio: 1.0,
-      ),
+      SpringDescription.withDampingRatio(mass: 0.3, stiffness: 640, ratio: 1.0),
       position.pixels,
       target,
       velocity.clamp(-9000.0, 9000.0),
