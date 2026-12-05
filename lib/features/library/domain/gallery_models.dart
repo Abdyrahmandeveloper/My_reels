@@ -249,6 +249,14 @@ class GalleryLibrary {
     }
     if (folderId == 'saved') {
       final saved = savedIds ?? const <String>{};
+      final liked = likedIds ?? const <String>{};
+      return [
+        for (final video in videos)
+          if (saved.contains(video.id) || liked.contains(video.id)) video,
+      ];
+    }
+    if (folderId == 'bookmarked') {
+      final saved = savedIds ?? const <String>{};
       return [
         for (final video in videos)
           if (saved.contains(video.id)) video,

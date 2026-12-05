@@ -1,12 +1,10 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:my_reels/core/storage/local_store.dart';
 
 @immutable
 class LibraryPrefsState {
-  const LibraryPrefsState({
-    this.hiddenFolderIds = const {},
-    this.feedFolderIds,
-  });
+  const LibraryPrefsState({this.hiddenFolderIds = const {}, this.feedFolderIds});
 
   final Set<String> hiddenFolderIds;
 
@@ -36,13 +34,34 @@ class LibraryPrefsState {
 }
 
 final class LibraryPrefsNotifier extends Notifier<LibraryPrefsState> {
+  static const String _hiddenKey = 'prefs.hiddenFolders';
+  static const String _feedKey = 'prefs.feedFolders';
+  static const String _feedSetKey = 'prefs.feedFoldersSet';
+
   @override
-  LibraryPrefsState build() => const LibraryPrefsState();
+  LibraryPrefsState build() {
+    final store = LocalStore.instance;
+    final hasFeedFilter = store.readBool(_feedSetKey);
+    return LibraryPrefsState(
+      hiddenFolderIds: store.readStringSet(_hiddenKey),
+      feedFolderIds: hasFeedFilter
+          ? store.readStringSet(_feedKey)
+          : null,
+    );
+  }
+
+  void _persist() {
+    final store = LocalStore.instance;
+    store.write(_hiddenKey, state.hiddenFolderIds.toList());
+    store.write(_feedSetKey, state.feedFolderIds != null);
+    store.write(_feedKey, state.feedFolderIds?.toList());
+  }
 
   void toggleFolder(String folderId) {
     final hidden = {...state.hiddenFolderIds};
     if (!hidden.remove(folderId)) hidden.add(folderId);
     state = state.copyWith(hiddenFolderIds: hidden);
+    _persist();
   }
 
   /// Empty selection means "all folders". Tapping a folder while all folders
@@ -51,26 +70,31 @@ final class LibraryPrefsNotifier extends Notifier<LibraryPrefsState> {
     final current = state.feedFolderIds;
     if (current == null) {
       state = state.copyWith(feedFolderIds: {folderId});
+      _persist();
       return;
     }
     final selected = {...current};
     if (!selected.remove(folderId)) selected.add(folderId);
     state = state.copyWith(feedFolderIds: selected);
+    _persist();
   }
 
   void showAllFeedFolders() {
     if (state.feedFolderIds == null) return;
     state = state.copyWith(feedFolderIds: null);
+    _persist();
   }
 
   void showAll() {
     if (state.hiddenFolderIds.isEmpty) return;
     state = state.copyWith(hiddenFolderIds: const {});
+    _persist();
   }
 
   void resetAll() {
     if (state.hiddenFolderIds.isEmpty && state.feedFolderIds == null) return;
     state = state.copyWith(hiddenFolderIds: const {}, feedFolderIds: null);
+    _persist();
   }
 }
 

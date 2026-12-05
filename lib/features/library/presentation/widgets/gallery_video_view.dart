@@ -13,21 +13,29 @@ class GalleryVideoView extends StatefulWidget {
     super.key,
     required this.video,
     this.active = true,
+    this.paused = false,
     this.muted = false,
     this.loop = true,
     this.showBackdrop = true,
     this.alwaysContain = false,
+    this.fillScreen = false,
     this.enableTapToggle = true,
     this.enableGestures = true,
     this.autoLoad = true,
     this.showLoadingIndicator = true,
     this.showPlayIcon = true,
+    this.restartOnActivate = true,
     this.onControllerReady,
     this.onTap,
   });
 
   final GalleryVideo video;
+
+  /// True while this clip is the one on screen.
   final bool active;
+
+  /// True when the user tapped the clip to hold it on a frame.
+  final bool paused;
   final bool muted;
   final bool loop;
   final bool showBackdrop;
@@ -35,6 +43,9 @@ class GalleryVideoView extends StatefulWidget {
   /// Letterbox every clip (used by the landscape player) instead of filling
   /// portrait videos edge to edge.
   final bool alwaysContain;
+
+  /// Full-screen Reels playback: every clip fills the viewport.
+  final bool fillScreen;
   final bool enableTapToggle;
 
   /// When false the caller owns tap/double-tap handling (used by Reels).
@@ -47,6 +58,9 @@ class GalleryVideoView extends StatefulWidget {
 
   /// Reels hides the play glyph so a swipe never flashes a pause button.
   final bool showPlayIcon;
+
+  /// Coming back to a clip always starts it from the first frame.
+  final bool restartOnActivate;
   final ValueChanged<VideoPlayerController>? onControllerReady;
   final VoidCallback? onTap;
 
@@ -60,6 +74,7 @@ class _GalleryVideoViewState extends State<GalleryVideoView>
   bool _failed = false;
   bool _loading = false;
   bool _disposed = false;
+  bool _needsRestart = false;
   int _loadToken = 0;
 
   @override
@@ -77,6 +92,7 @@ class _GalleryVideoViewState extends State<GalleryVideoView>
       _disposeController();
       _failed = false;
       _loading = false;
+      _needsRestart = false;
       if (widget.autoLoad || widget.active) _load();
       return;
     }
@@ -85,26 +101,43 @@ class _GalleryVideoViewState extends State<GalleryVideoView>
       if (widget.active && !_failed && !_loading) _load();
       return;
     }
-    if (oldWidget.active != widget.active) {
-      if (widget.active) {
-        controller.play();
-      } else {
-        controller.pause();
-      }
-    }
     if (oldWidget.muted != widget.muted) {
       controller.setVolume(widget.muted ? 0 : 1);
     }
+
+    if (oldWidget.active && !widget.active) {
+      _needsRestart = widget.restartOnActivate;
+    }
+
+    final wasPlaying = oldWidget.active && !oldWidget.paused;
+    final shouldPlay = widget.active && !widget.paused;
+    if (!wasPlaying && shouldPlay) {
+      if (_needsRestart) {
+        _needsRestart = false;
+        controller.seekTo(Duration.zero);
+      }
+      controller.play();
+    } else if (wasPlaying && !shouldPlay) {
+      controller.pause();
+    }
   }
 
+  /// Pulling down the notification shade or a quick-settings panel reports
+  /// `inactive`; the video keeps playing so it never jumps to a stop. Only a
+  /// real background (`paused`/`hidden`) pauses playback.
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     final controller = _controller;
     if (controller == null) return;
-    if (state == AppLifecycleState.resumed) {
-      if (widget.active) controller.play();
-    } else {
-      controller.pause();
+    switch (state) {
+      case AppLifecycleState.resumed:
+        if (widget.active && !widget.paused) controller.play();
+      case AppLifecycleState.inactive:
+        return;
+      case AppLifecycleState.paused:
+      case AppLifecycleState.hidden:
+      case AppLifecycleState.detached:
+        controller.pause();
     }
   }
 
@@ -132,7 +165,7 @@ class _GalleryVideoViewState extends State<GalleryVideoView>
       _loading = false;
       setState(() {});
       widget.onControllerReady?.call(controller);
-      if (widget.active) controller.play();
+      if (widget.active && !widget.paused) controller.play();
     } catch (_) {
       _loading = false;
       if (!mounted || token != _loadToken) return;
@@ -173,11 +206,21 @@ class _GalleryVideoViewState extends State<GalleryVideoView>
     super.dispose();
   }
 
+  /// The real decoded size decides whether a clip is portrait, so clips whose
+  /// metadata reports a flipped width/height still fill the screen.
+  bool _isPortraitValue(VideoPlayerValue value) {
+    final size = value.size;
+    if (size.width <= 0 || size.height <= 0) return widget.video.isPortrait;
+    return size.height >= size.width;
+  }
+
   Widget _loadingSurface() {
+    final cover =
+        widget.fillScreen || (widget.video.isPortrait && !widget.alwaysContain);
     return Stack(
       fit: StackFit.expand,
       children: [
-        if (widget.video.isPortrait && !widget.alwaysContain)
+        if (cover)
           MediaThumbnail(image: widget.video.thumbnail, decodeSize: 900)
         else ...[
           if (widget.showBackdrop) MediaBackdrop(image: widget.video.thumbnail),
@@ -208,16 +251,17 @@ class _GalleryVideoViewState extends State<GalleryVideoView>
       height: size.height,
       child: VideoPlayer(_controller!),
     );
+    final cover =
+        !widget.alwaysContain && (widget.fillScreen || _isPortraitValue(value));
 
     return Stack(
       fit: StackFit.expand,
       children: [
-        if ((!widget.video.isPortrait || widget.alwaysContain) &&
-            widget.showBackdrop)
+        if (!cover && widget.showBackdrop)
           MediaBackdrop(image: widget.video.thumbnail)
         else
           const ColoredBox(color: Color(0xFF0B0D10)),
-        if (widget.video.isPortrait && !widget.alwaysContain)
+        if (cover)
           FittedBox(
             fit: BoxFit.cover,
             clipBehavior: Clip.hardEdge,

@@ -15,35 +15,68 @@ Future<T?> showMyReelsSheet<T>(
   bool dismissible = true,
 }) {
   return Navigator.of(context, rootNavigator: true).push<T>(
-    PageRouteBuilder<T>(
-      opaque: false,
-      barrierColor: Colors.transparent,
-      transitionDuration: const Duration(milliseconds: 240),
-      reverseTransitionDuration: const Duration(milliseconds: 160),
-      pageBuilder: (routeContext, animation, secondaryAnimation) =>
-          _SheetScaffold(
-            dismissible: dismissible,
-            child: Builder(builder: builder),
-          ),
-      transitionsBuilder: (context, animation, secondaryAnimation, child) {
-        final curve = CurvedAnimation(
-          parent: animation,
-          curve: const Cubic(0.2, 0, 0, 1),
-          reverseCurve: const Cubic(0.3, 0, 1, 1),
-        );
-        return FadeTransition(
-          opacity: curve,
-          child: SlideTransition(
-            position: Tween<Offset>(
-              begin: const Offset(0, 1),
-              end: Offset.zero,
-            ).animate(curve),
-            child: child,
-          ),
-        );
-      },
-    ),
+    _MyReelsSheetRoute<T>(builder: builder, dismissible: dismissible),
   );
+}
+
+/// A popup route (not a page route) so the reel behind a sheet keeps playing
+/// and the route observer never treats the sheet as a new screen.
+class _MyReelsSheetRoute<T> extends PopupRoute<T> {
+  _MyReelsSheetRoute({required this.builder, required this.dismissible});
+
+  final WidgetBuilder builder;
+  final bool dismissible;
+
+  @override
+  Color? get barrierColor => Colors.transparent;
+
+  @override
+  bool get barrierDismissible => false;
+
+  @override
+  String get barrierLabel => 'Sheet';
+
+  @override
+  Duration get transitionDuration => const Duration(milliseconds: 240);
+
+  @override
+  Duration get reverseTransitionDuration => const Duration(milliseconds: 160);
+
+  @override
+  Widget buildPage(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+  ) {
+    return _SheetScaffold(
+      dismissible: dismissible,
+      child: Builder(builder: builder),
+    );
+  }
+
+  @override
+  Widget buildTransitions(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) {
+    final curve = CurvedAnimation(
+      parent: animation,
+      curve: const Cubic(0.2, 0, 0, 1),
+      reverseCurve: const Cubic(0.3, 0, 1, 1),
+    );
+    return FadeTransition(
+      opacity: curve,
+      child: SlideTransition(
+        position: Tween<Offset>(
+          begin: const Offset(0, 1),
+          end: Offset.zero,
+        ).animate(curve),
+        child: child,
+      ),
+    );
+  }
 }
 
 class _SheetScaffold extends StatelessWidget {

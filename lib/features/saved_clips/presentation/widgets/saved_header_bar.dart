@@ -16,6 +16,9 @@ class SavedHeaderBar extends ConsumerWidget {
     final totalClipsLabel = ref.watch(
       savedClipsNotifierProvider.select((s) => s.totalClipsLabel),
     );
+    final selectedFilter = ref.watch(
+      savedClipsNotifierProvider.select((s) => s.selectedFilter),
+    );
 
     return ColoredBox(
       color: tokens.surface,
@@ -60,7 +63,7 @@ class SavedHeaderBar extends ConsumerWidget {
                       onTap: () {
                         ref
                             .read(reelsFeedNotifierProvider.notifier)
-                            .openFolder('saved');
+                            .openFolder(selectedFilter.reelsScope);
                         ref
                             .read(appNavTabProvider.notifier)
                             .selectTab(AppNavTab.reels);

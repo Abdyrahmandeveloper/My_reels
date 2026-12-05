@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:my_reels/core/icons/material_symbols.dart';
 import 'package:my_reels/features/folders/presentation/folder_profile_screen.dart';
 import 'package:my_reels/features/library/presentation/interactions_notifier.dart';
+import 'package:my_reels/features/library/presentation/watch_history_notifier.dart';
 import 'package:my_reels/features/library/presentation/widgets/gallery_video_view.dart';
 import 'package:my_reels/features/library/presentation/widgets/media_thumbnail.dart';
 import 'package:my_reels/features/reels_feed/domain/reels_feed_models.dart';
@@ -13,6 +14,7 @@ import 'package:my_reels/features/reels_feed/presentation/open_video_as_reel.dar
 import 'package:my_reels/features/video_actions/domain/video_action_models.dart';
 import 'package:my_reels/features/video_actions/presentation/delete_video_dialog.dart';
 import 'package:my_reels/features/video_actions/presentation/reels_more_options_sheet.dart';
+import 'package:my_reels/features/video_actions/presentation/share_video.dart';
 import 'package:my_reels/features/video_actions/presentation/video_details_sheet.dart';
 import 'package:my_reels/theme/reel_vault_tokens.dart';
 
@@ -198,7 +200,12 @@ class _PostVideoPreviewState extends ConsumerState<_PostVideoPreview> {
           height,
         );
     final nextVisible = visibleHeight / height >= 0.55;
-    if (nextVisible != _visible) setState(() => _visible = nextVisible);
+    if (nextVisible != _visible) {
+      setState(() => _visible = nextVisible);
+      if (nextVisible && widget.active) {
+        ref.read(watchHistoryProvider.notifier).markWatched(widget.clip.id);
+      }
+    }
   }
 
   @override
@@ -547,6 +554,11 @@ Future<void> _openPostMoreOptions(
     onRenamed: (name) =>
         ref.read(interactionsProvider.notifier).rename(clip.id, name),
     onDeleted: () => ref.read(interactionsProvider.notifier).hide(clip.id),
+    onShare: () => shareVideoFile(
+      context,
+      ref,
+      VideoFileInfo.fromReelClip(clip),
+    ),
   );
 }
 

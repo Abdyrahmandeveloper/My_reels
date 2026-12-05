@@ -30,7 +30,7 @@ class _ReelsFeedScreenState extends ConsumerState<ReelsFeedScreen>
     super.didChangeDependencies();
     if (_routeSubscribed) return;
     final route = ModalRoute.of(context);
-    if (route == null) return;
+    if (route is! PageRoute) return;
     appRouteObserver.subscribe(this, route);
     _routeSubscribed = true;
   }
@@ -68,6 +68,16 @@ class _ReelsFeedScreenState extends ConsumerState<ReelsFeedScreen>
     if (mounted) setState(() => _currentIndex = index);
   }
 
+  /// A new folder selection or collection starts a fresh feed at the first
+  /// clip without tearing down the live video controllers.
+  void _resetFeed() {
+    _currentIndex = 0;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_controller.hasClients) return;
+      _controller.jumpToPage(0);
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final tokens = context.tokens;
@@ -79,14 +89,11 @@ class _ReelsFeedScreenState extends ConsumerState<ReelsFeedScreen>
 
     final folderFilterKey = prefs.feedFolderIds?.join(',') ?? 'all';
     final feedKey =
-        '${feed.folderId}|${feed.sortMode}|${feed.shuffleSeed}|$folderFilterKey';
+        '${feed.folderId}|${feed.collection?.name ?? '-'}|'
+        '${feed.sortMode}|${feed.shuffleSeed}|$folderFilterKey';
     if (_feedKey != feedKey) {
       _feedKey = feedKey;
-      _currentIndex = 0;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted || !_controller.hasClients) return;
-        _controller.jumpToPage(0);
-      });
+      _resetFeed();
     }
 
     if (focusedClipId == null) {
@@ -103,7 +110,7 @@ class _ReelsFeedScreenState extends ConsumerState<ReelsFeedScreen>
     }
 
     if (clips.isEmpty) {
-      final inFolder = feed.folderId != null;
+      final inFolder = feed.folderId != null || feed.collection != null;
       return Stack(
         children: [
           Positioned.fill(
@@ -121,7 +128,7 @@ class _ReelsFeedScreenState extends ConsumerState<ReelsFeedScreen>
                   ),
                   const SizedBox(height: ReelVaultTokens.gutterMd),
                   Text(
-                    inFolder ? 'No videos in this folder' : 'No videos found',
+                    inFolder ? 'No videos in this selection' : 'No videos found',
                     style: ReelVaultTypography.titleLg,
                     textAlign: TextAlign.center,
                   ),
@@ -179,16 +186,62 @@ class _ReelsFeedScreenState extends ConsumerState<ReelsFeedScreen>
           controller: _controller,
           scrollDirection: Axis.vertical,
           allowImplicitScrolling: true,
-          physics: const PageScrollPhysics(parent: ClampingScrollPhysics()),
+          physics: const ReelsSnapScrollPhysics(),
           itemCount: clips.length,
           onPageChanged: (index) => setState(() => _currentIndex = index),
           itemBuilder: (context, index) => ReelsClipPage(
-            index: index,
+            clip: clips[index],
             isActive: tabActive && _routeVisible && index == pageIndex,
           ),
         ),
         const Positioned(top: 0, left: 0, right: 0, child: ReelsTopHeader()),
       ],
+    );
+  }
+}
+
+/// Snaps to the next reel with a stiff spring so the feed settles almost as
+/// soon as the finger leaves the screen instead of drifting to a slow stop.
+class ReelsSnapScrollPhysics extends PageScrollPhysics {
+  const ReelsSnapScrollPhysics({super.parent});
+
+  @override
+  ReelsSnapScrollPhysics applyTo(ScrollPhysics? ancestor) {
+    return ReelsSnapScrollPhysics(parent: buildParent(ancestor));
+  }
+
+  @override
+  Simulation? createBallisticSimulation(
+    ScrollMetrics position,
+    double velocity,
+  ) {
+    if (!position.hasContentDimensions || position.viewportDimension <= 0) {
+      return super.createBallisticSimulation(position, velocity);
+    }
+
+    final page = position.pixels / position.viewportDimension;
+    final thrown = velocity.abs() > 60;
+    final targetPage = thrown
+        ? (page + (velocity < 0 ? -0.05 : 0.05)).roundToDouble()
+        : page.roundToDouble();
+    final target = (targetPage * position.viewportDimension)
+        .clamp(position.minScrollExtent, position.maxScrollExtent)
+        .toDouble();
+
+    if ((target - position.pixels).abs() < 0.5 && velocity.abs() < 40) {
+      return null;
+    }
+
+    return ScrollSpringSimulation(
+      SpringDescription.withDampingRatio(
+        mass: 0.3,
+        stiffness: 640,
+        ratio: 1.0,
+      ),
+      position.pixels,
+      target,
+      velocity.clamp(-9000.0, 9000.0),
+      tolerance: const Tolerance(distance: 0.5, velocity: 30),
     );
   }
 }

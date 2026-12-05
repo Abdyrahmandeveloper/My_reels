@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:my_reels/features/library/domain/gallery_models.dart';
+import 'package:my_reels/features/smart_collections/domain/smart_collection.dart';
 
 enum ReelsSortMode {
   shuffle('Shuffle'),
@@ -96,6 +97,7 @@ class ReelsFeedState {
     this.folderId,
     this.shuffleSeed = 1,
     this.focusedClipId,
+    this.collection,
   });
 
   final ReelsSortMode sortMode;
@@ -103,6 +105,9 @@ class ReelsFeedState {
   /// Album currently played. Null means the whole device library.
   final String? folderId;
   final int shuffleSeed;
+
+  /// Ready-made slice of the library (long clips, portrait, this week…).
+  final SmartCollection? collection;
 
   /// Set when a clip is opened from outside Reels; the feed scrolls to it.
   final String? focusedClipId;
@@ -112,6 +117,7 @@ class ReelsFeedState {
     Object? folderId = _unset,
     int? shuffleSeed,
     Object? focusedClipId = _unset,
+    Object? collection = _unset,
   }) {
     return ReelsFeedState(
       sortMode: sortMode ?? this.sortMode,
@@ -122,6 +128,9 @@ class ReelsFeedState {
       focusedClipId: identical(focusedClipId, _unset)
           ? this.focusedClipId
           : focusedClipId as String?,
+      collection: identical(collection, _unset)
+          ? this.collection
+          : collection as SmartCollection?,
     );
   }
 
@@ -134,10 +143,16 @@ class ReelsFeedState {
             other.sortMode == sortMode &&
             other.folderId == folderId &&
             other.shuffleSeed == shuffleSeed &&
-            other.focusedClipId == focusedClipId);
+            other.focusedClipId == focusedClipId &&
+            other.collection == collection);
   }
 
   @override
-  int get hashCode =>
-      Object.hash(sortMode, folderId, shuffleSeed, focusedClipId);
+  int get hashCode => Object.hash(
+    sortMode,
+    folderId,
+    shuffleSeed,
+    focusedClipId,
+    collection,
+  );
 }

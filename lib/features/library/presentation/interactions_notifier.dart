@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:my_reels/core/storage/local_store.dart';
 
 enum InteractionKind { liked, saved, tagged }
 
@@ -85,8 +86,35 @@ class InteractionsState {
 }
 
 final class InteractionsNotifier extends Notifier<InteractionsState> {
+  static const String _likedKey = 'interactions.liked';
+  static const String _savedKey = 'interactions.saved';
+  static const String _mutedKey = 'interactions.muted';
+  static const String _hiddenKey = 'interactions.hidden';
+  static const String _renamedKey = 'interactions.renamed';
+  static const String _tagsKey = 'interactions.tags';
+
   @override
-  InteractionsState build() => const InteractionsState();
+  InteractionsState build() {
+    final store = LocalStore.instance;
+    return InteractionsState(
+      likedIds: store.readStringSet(_likedKey),
+      savedIds: store.readStringSet(_savedKey),
+      mutedIds: store.readStringSet(_mutedKey),
+      hiddenIds: store.readStringSet(_hiddenKey),
+      renamed: store.readStringMap(_renamedKey),
+      tags: store.readStringListMap(_tagsKey),
+    );
+  }
+
+  void _persist() {
+    final store = LocalStore.instance;
+    store.write(_likedKey, state.likedIds.toList());
+    store.write(_savedKey, state.savedIds.toList());
+    store.write(_mutedKey, state.mutedIds.toList());
+    store.write(_hiddenKey, state.hiddenIds.toList());
+    store.write(_renamedKey, state.renamed);
+    store.write(_tagsKey, state.tags);
+  }
 
   void toggleLike(String videoId) {
     final liked = {...state.likedIds};
@@ -108,6 +136,7 @@ final class InteractionsNotifier extends Notifier<InteractionsState> {
       );
     }
     state = state.copyWith(likedIds: liked, events: events);
+    _persist();
   }
 
   /// Used by the double-tap gesture: double-tapping must always like the
@@ -137,6 +166,7 @@ final class InteractionsNotifier extends Notifier<InteractionsState> {
       );
     }
     state = state.copyWith(savedIds: saved, events: events);
+    _persist();
   }
 
   void setSaved(String videoId, bool saved) {
@@ -148,10 +178,12 @@ final class InteractionsNotifier extends Notifier<InteractionsState> {
     final muted = {...state.mutedIds};
     if (!muted.remove(videoId)) muted.add(videoId);
     state = state.copyWith(mutedIds: muted);
+    _persist();
   }
 
   void rename(String videoId, String fileName) {
     state = state.copyWith(renamed: {...state.renamed, videoId: fileName});
+    _persist();
   }
 
   void updateTags(String videoId, List<String> newTags) {
@@ -176,14 +208,17 @@ final class InteractionsNotifier extends Notifier<InteractionsState> {
       tags: {...state.tags, videoId: List.unmodifiable(newTags)},
       events: events,
     );
+    _persist();
   }
 
   void hide(String videoId) {
     state = state.copyWith(hiddenIds: {...state.hiddenIds, videoId});
+    _persist();
   }
 
   void restoreAll() {
     state = const InteractionsState();
+    _persist();
   }
 }
 

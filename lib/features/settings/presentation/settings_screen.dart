@@ -12,8 +12,10 @@ import 'package:my_reels/features/library/presentation/library_notifier.dart';
 import 'package:my_reels/features/library/presentation/library_prefs_notifier.dart';
 import 'package:my_reels/features/reels_feed/domain/reels_feed_models.dart';
 import 'package:my_reels/features/reels_feed/presentation/reels_feed_notifier.dart';
+import 'package:my_reels/features/library/presentation/watch_history_notifier.dart';
 import 'package:my_reels/features/settings/presentation/settings_notifier.dart';
 import 'package:my_reels/features/settings/presentation/visible_folders_screen.dart';
+import 'package:my_reels/features/storage/presentation/storage_cleanup_screen.dart';
 import 'package:my_reels/theme/reel_vault_tokens.dart';
 
 class SettingsScreen extends ConsumerWidget {
@@ -197,6 +199,18 @@ class SettingsScreen extends ConsumerWidget {
                         const _SectionLabel('Storage & Safety'),
                         _SettingsRow(
                           icon: MaterialSymbols.delete,
+                          title: 'Storage Cleanup',
+                          subtitle:
+                              'Big videos, duplicates and clips you never open',
+                          onTap: () => StorageCleanupScreen.open(context),
+                          trailing: Icon(
+                            MaterialSymbols.chevronRight,
+                            size: 20,
+                            color: tokens.onSurfaceVariant,
+                          ),
+                        ),
+                        _SettingsRow(
+                          icon: MaterialSymbols.delete,
                           title: 'Confirm Before Deleting',
                           subtitle: 'Ask before removing files from device',
                           trailing: MyReelsSwitch(
@@ -250,6 +264,7 @@ class SettingsScreen extends ConsumerWidget {
                             ref
                                 .read(interactionsProvider.notifier)
                                 .restoreAll();
+                            ref.read(watchHistoryProvider.notifier).clear();
                             ref.read(libraryPrefsProvider.notifier).resetAll();
                             ref
                                 .read(reelsFeedNotifierProvider.notifier)

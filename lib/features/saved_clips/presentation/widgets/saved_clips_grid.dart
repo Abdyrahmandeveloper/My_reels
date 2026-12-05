@@ -16,6 +16,9 @@ class SavedClipsGrid extends ConsumerWidget {
     final tiles = ref.watch(
       savedClipsNotifierProvider.select((s) => s.visibleTiles),
     );
+    final selectedFilter = ref.watch(
+      savedClipsNotifierProvider.select((s) => s.selectedFilter),
+    );
 
     if (tiles.isEmpty) {
       return Padding(
@@ -44,8 +47,10 @@ class SavedClipsGrid extends ConsumerWidget {
               mainAxisSpacing: ReelVaultTokens.gutterXs,
               childAspectRatio: 9 / 16,
             ),
-            itemBuilder: (context, index) =>
-                _SavedClipGridTile(tile: tiles[index]),
+            itemBuilder: (context, index) => _SavedClipGridTile(
+              tile: tiles[index],
+              scope: selectedFilter.reelsScope,
+            ),
           ),
         ),
       ],
@@ -54,9 +59,10 @@ class SavedClipsGrid extends ConsumerWidget {
 }
 
 class _SavedClipGridTile extends ConsumerWidget {
-  const _SavedClipGridTile({required this.tile});
+  const _SavedClipGridTile({required this.tile, required this.scope});
 
   final SavedClipTile tile;
+  final String scope;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -76,7 +82,7 @@ class _SavedClipGridTile extends ConsumerWidget {
       label: tile.title,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: () => openVideoAsReel(ref, videoId: tile.id, folderId: 'saved'),
+        onTap: () => openVideoAsReel(ref, videoId: tile.id, folderId: scope),
         child: ColoredBox(
           color: tokens.surfaceContainer,
           child: Stack(

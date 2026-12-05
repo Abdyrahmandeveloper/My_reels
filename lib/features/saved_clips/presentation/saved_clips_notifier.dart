@@ -24,6 +24,7 @@ List<SavedClipTile> _filterTiles(
 
 final class SavedClipsNotifier extends Notifier<SavedClipsState> {
   List<SavedClipTile> _allTiles = const [];
+  SavedFilterMode _selectedFilter = SavedFilterMode.all;
 
   @override
   SavedClipsState build() {
@@ -33,10 +34,10 @@ final class SavedClipsNotifier extends Notifier<SavedClipsState> {
 
     if (library == null) {
       _allTiles = const [];
-      return const SavedClipsState(
-        selectedFilter: SavedFilterMode.all,
+      return SavedClipsState(
+        selectedFilter: _selectedFilter,
         totalClipsLabel: '0 clips',
-        visibleTiles: [],
+        visibleTiles: const [],
       );
     }
 
@@ -64,14 +65,17 @@ final class SavedClipsNotifier extends Notifier<SavedClipsState> {
     ]);
 
     return SavedClipsState(
-      selectedFilter: SavedFilterMode.all,
+      selectedFilter: _selectedFilter,
       totalClipsLabel: formatClipCount(_allTiles.length),
-      visibleTiles: _allTiles,
+      visibleTiles: List.unmodifiable(
+        _filterTiles(_allTiles, _selectedFilter),
+      ),
     );
   }
 
   void selectFilter(SavedFilterMode mode) {
     if (state.selectedFilter == mode) return;
+    _selectedFilter = mode;
     state = state.copyWith(
       selectedFilter: mode,
       visibleTiles: List.unmodifiable(_filterTiles(_allTiles, mode)),

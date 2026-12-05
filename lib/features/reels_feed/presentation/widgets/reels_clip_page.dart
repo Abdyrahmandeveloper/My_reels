@@ -7,23 +7,23 @@ import 'package:my_reels/core/icons/material_symbols.dart';
 import 'package:my_reels/features/folders/presentation/folder_profile_screen.dart';
 import 'package:my_reels/features/library/domain/gallery_models.dart';
 import 'package:my_reels/features/library/presentation/interactions_notifier.dart';
+import 'package:my_reels/features/library/presentation/watch_history_notifier.dart';
 import 'package:my_reels/features/library/presentation/widgets/gallery_video_view.dart';
 import 'package:my_reels/features/library/presentation/widgets/media_thumbnail.dart';
 import 'package:my_reels/features/reels_feed/domain/reels_feed_models.dart';
 import 'package:my_reels/features/reels_feed/presentation/landscape_reel_viewer.dart';
-import 'package:my_reels/features/reels_feed/presentation/reels_feed_notifier.dart';
-import 'package:my_reels/features/reels_feed/presentation/widgets/instagram_heart_burst.dart';
 import 'package:my_reels/features/video_actions/domain/video_action_models.dart';
 import 'package:my_reels/features/video_actions/presentation/delete_video_dialog.dart';
 import 'package:my_reels/features/video_actions/presentation/reels_more_options_sheet.dart';
+import 'package:my_reels/features/video_actions/presentation/share_video.dart';
 import 'package:my_reels/features/video_actions/presentation/tag_video_sheet.dart';
 import 'package:my_reels/theme/reel_vault_tokens.dart';
 import 'package:video_player/video_player.dart';
 
 class ReelsClipPage extends ConsumerStatefulWidget {
-  const ReelsClipPage({super.key, required this.index, this.isActive = true});
+  const ReelsClipPage({super.key, required this.clip, this.isActive = true});
 
-  final int index;
+  final ReelClipItem clip;
   final bool isActive;
 
   @override
@@ -31,20 +31,40 @@ class ReelsClipPage extends ConsumerStatefulWidget {
 }
 
 class _ReelsClipPageState extends ConsumerState<ReelsClipPage> {
+  static const Duration _doubleTapWindow = Duration(milliseconds: 260);
+
   VideoPlayerController? _controller;
   String? _controllerClipId;
-  final List<_HeartBurstEntry> _hearts = <_HeartBurstEntry>[];
-  int _heartCounter = 0;
-  Offset? _doubleTapPosition;
   bool _speedBoost = false;
+  bool _paused = false;
+  DateTime? _lastTapAt;
+
+  @override
+  void didUpdateWidget(ReelsClipPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.isActive && !widget.isActive) {
+      _paused = false;
+      _lastTapAt = null;
+    } else if (!oldWidget.isActive && widget.isActive) {
+      _markWatched();
+    }
+  }
+
+  void _markWatched() {
+    final clipId = _controllerClipId;
+    if (clipId == null) return;
+    ref.read(watchHistoryProvider.notifier).markWatched(clipId);
+  }
 
   void _handleControllerReady(String clipId, VideoPlayerController controller) {
     if (!mounted) return;
     controller.setPlaybackSpeed(_speedBoost ? 2.0 : 1.0);
+    if (_paused) controller.pause();
     setState(() {
       _controller = controller;
       _controllerClipId = clipId;
     });
+    if (widget.isActive && !_paused) _markWatched();
   }
 
   void _setSpeedBoost(bool boost) {
@@ -58,27 +78,42 @@ class _ReelsClipPageState extends ConsumerState<ReelsClipPage> {
     if (mounted) setState(() {});
   }
 
-  void _togglePlayback() {
-    final controller = _controller;
-    if (controller == null) return;
-    if (controller.value.isPlaying) {
-      controller.pause();
-    } else {
-      controller.play();
+  /// A single tap stops the clip instantly and shows the pause badge. A
+  /// second tap inside the double-tap window means "like" and resumes.
+  void _handleTap(ReelClipItem clip) {
+    final now = DateTime.now();
+    final lastTap = _lastTapAt;
+    final isDoubleTap =
+        lastTap != null && now.difference(lastTap) <= _doubleTapWindow;
+
+    if (isDoubleTap) {
+      _lastTapAt = null;
+      _setPaused(false);
+      _like(clip);
+      return;
     }
-    setState(() {});
+
+    _lastTapAt = now;
+    _setPaused(!_paused);
   }
 
-  void _likeAt(ReelClipItem clip, Offset position) {
+  void _setPaused(bool paused) {
+    _paused = paused;
+    final controller = _controller;
+    if (controller != null) {
+      if (paused) {
+        controller.pause();
+      } else {
+        controller.play();
+      }
+    }
+    if (mounted) setState(() {});
+    if (!paused && widget.isActive) _markWatched();
+  }
+
+  void _like(ReelClipItem clip) {
     ref.read(interactionsProvider.notifier).setLiked(clip.id, true);
-    HapticFeedback.mediumImpact();
-    final id = ++_heartCounter;
-    setState(() => _hearts.add(_HeartBurstEntry(id, position)));
-  }
-
-  void _removeHeart(int id) {
-    if (!mounted) return;
-    setState(() => _hearts.removeWhere((heart) => heart.id == id));
+    HapticFeedback.lightImpact();
   }
 
   void _seekTo(Duration duration, double value) {
@@ -87,9 +122,7 @@ class _ReelsClipPageState extends ConsumerState<ReelsClipPage> {
 
   @override
   Widget build(BuildContext context) {
-    final clips = ref.watch(reelsClipsProvider);
-    if (clips.isEmpty) return const SizedBox.shrink();
-    final clip = clips[widget.index.clamp(0, clips.length - 1)];
+    final clip = widget.clip;
 
     if (_controllerClipId != null && _controllerClipId != clip.id) {
       _controller = null;
@@ -103,7 +136,9 @@ class _ReelsClipPageState extends ConsumerState<ReelsClipPage> {
         GalleryVideoView(
           video: clip.video,
           active: widget.isActive,
+          paused: _paused,
           muted: clip.isMuted,
+          fillScreen: true,
           enableTapToggle: false,
           enableGestures: false,
           showLoadingIndicator: false,
@@ -111,29 +146,32 @@ class _ReelsClipPageState extends ConsumerState<ReelsClipPage> {
           onControllerReady: (controller) =>
               _handleControllerReady(clip.id, controller),
         ),
-        Positioned(
-          top: 0,
-          left: 0,
-          right: 0,
-          bottom: 0,
+        Positioned.fill(
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
-            onTap: _togglePlayback,
-            onDoubleTapDown: (details) =>
-                _doubleTapPosition = details.localPosition,
-            onDoubleTap: () {
-              final size = MediaQuery.sizeOf(context);
-              _likeAt(clip, _doubleTapPosition ?? size.center(Offset.zero));
-            },
+            onTap: () => _handleTap(clip),
           ),
         ),
-        for (final heart in _hearts)
-          Positioned(
-            left: heart.position.dx - 59,
-            top: heart.position.dy - 59,
-            child: InstagramHeartBurst(
-              key: ValueKey<int>(heart.id),
-              onCompleted: () => _removeHeart(heart.id),
+        if (_paused)
+          Positioned.fill(
+            child: IgnorePointer(
+              child: Center(
+                child: ClipOval(
+                  child: BackdropFilter(
+                    filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+                    child: Container(
+                      width: 72,
+                      height: 72,
+                      color: Colors.black.withValues(alpha: 0.38),
+                      child: const Icon(
+                        MaterialSymbols.pause,
+                        size: 34,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
             ),
           ),
         // Press and hold above the like rail to play at 2x.
@@ -265,13 +303,6 @@ class _ReelsClipPageState extends ConsumerState<ReelsClipPage> {
       ),
     );
   }
-}
-
-class _HeartBurstEntry {
-  const _HeartBurstEntry(this.id, this.position);
-
-  final int id;
-  final Offset position;
 }
 
 class _ReelsMetadataStack extends ConsumerWidget {
@@ -487,6 +518,11 @@ class _ReelsActionRail extends ConsumerWidget {
       onRenamed: (name) =>
           ref.read(interactionsProvider.notifier).rename(clip.id, name),
       onDeleted: () => ref.read(interactionsProvider.notifier).hide(clip.id),
+      onShare: () => shareVideoFile(
+        context,
+        ref,
+        VideoFileInfo.fromReelClip(clip),
+      ),
     );
   }
 

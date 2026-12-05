@@ -5,7 +5,9 @@ import 'package:my_reels/features/library/domain/gallery_models.dart';
 import 'package:my_reels/features/library/presentation/interactions_notifier.dart';
 import 'package:my_reels/features/library/presentation/library_notifier.dart';
 import 'package:my_reels/features/library/presentation/library_prefs_notifier.dart';
+import 'package:my_reels/features/library/presentation/watch_history_notifier.dart';
 import 'package:my_reels/features/reels_feed/domain/reels_feed_models.dart';
+import 'package:my_reels/features/smart_collections/domain/smart_collection.dart';
 
 final class ReelsFeedNotifier extends Notifier<ReelsFeedState> {
   int _seedCounter = 0;
@@ -46,6 +48,7 @@ final class ReelsFeedNotifier extends Notifier<ReelsFeedState> {
       sortMode: shuffle ? ReelsSortMode.shuffle : state.sortMode,
       shuffleSeed: shuffle ? _nextSeed() : null,
       focusedClipId: null,
+      collection: null,
     );
   }
 
@@ -54,6 +57,16 @@ final class ReelsFeedNotifier extends Notifier<ReelsFeedState> {
       folderId: null,
       sortMode: shuffle ? ReelsSortMode.shuffle : state.sortMode,
       shuffleSeed: shuffle ? _nextSeed() : null,
+      focusedClipId: null,
+      collection: null,
+    );
+  }
+
+  /// Plays a ready-made slice such as long clips or this week's recordings.
+  void openCollection(SmartCollection collection) {
+    state = state.copyWith(
+      collection: collection,
+      folderId: null,
       focusedClipId: null,
     );
   }
@@ -64,6 +77,7 @@ final class ReelsFeedNotifier extends Notifier<ReelsFeedState> {
     state = state.copyWith(
       focusedClipId: clipId,
       folderId: folderId ?? state.folderId,
+      collection: null,
     );
   }
 
@@ -85,8 +99,10 @@ final reelsClipsProvider = Provider<List<ReelClipItem>>((ref) {
   final feed = ref.watch(reelsFeedNotifierProvider);
   final interactions = ref.watch(interactionsProvider);
   final prefs = ref.watch(libraryPrefsProvider);
+  final history = ref.watch(watchHistoryProvider);
 
   final scope = feed.folderId ?? 'all';
+  final collection = feed.collection;
   final source = [
     for (final video in library.videosIn(
       scope,
@@ -95,7 +111,12 @@ final reelsClipsProvider = Provider<List<ReelClipItem>>((ref) {
     ))
       if (!interactions.isHidden(video.id) &&
           video.folderIds.any(prefs.isVisible) &&
-          video.folderIds.any(prefs.isInFeed))
+          video.folderIds.any(prefs.isInFeed) &&
+          (collection == null ||
+              collection.matches(
+                video,
+                lastWatched: history.lastWatched,
+              )))
         video,
   ];
 
@@ -118,7 +139,11 @@ ReelClipItem buildReelClip(
   String? scope,
 }) {
   final folderId =
-      scope == null || scope == 'all' || scope == 'liked' || scope == 'saved'
+      scope == null ||
+          scope == 'all' ||
+          scope == 'liked' ||
+          scope == 'saved' ||
+          scope == 'bookmarked'
       ? video.folderIds.firstOrNull ?? 'all'
       : scope;
   final folder = library.folderById(folderId);
@@ -139,6 +164,10 @@ ReelClipItem buildReelClip(
 }
 
 final reelsScopeTitleProvider = Provider<String>((ref) {
+  final collection = ref.watch(
+    reelsFeedNotifierProvider.select((state) => state.collection),
+  );
+  if (collection != null) return collection.label;
   final folderId = ref.watch(
     reelsFeedNotifierProvider.select((state) => state.folderId),
   );
@@ -146,6 +175,7 @@ final reelsScopeTitleProvider = Provider<String>((ref) {
   if (folderId == null) return 'All Videos';
   if (folderId == 'liked') return 'Liked Clips';
   if (folderId == 'saved') return 'Saved Clips';
+  if (folderId == 'bookmarked') return 'Bookmarked Clips';
   for (final folder in folders) {
     if (folder.id == folderId) return folder.name;
   }

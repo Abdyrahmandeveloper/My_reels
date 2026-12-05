@@ -14,6 +14,7 @@ Future<void> showReelsMoreOptionsSheet(
   ValueChanged<bool>? onToggleSave,
   ValueChanged<String>? onRenamed,
   VoidCallback? onDeleted,
+  VoidCallback? onShare,
 }) {
   return showMyReelsSheet<void>(
     context,
@@ -22,6 +23,7 @@ Future<void> showReelsMoreOptionsSheet(
       onToggleSave: onToggleSave,
       onRenamed: onRenamed,
       onDeleted: onDeleted,
+      onShare: onShare,
     ),
   );
 }
@@ -32,12 +34,14 @@ class _ReelsMoreOptionsSheet extends StatefulWidget {
     this.onToggleSave,
     this.onRenamed,
     this.onDeleted,
+    this.onShare,
   });
 
   final VideoFileInfo info;
   final ValueChanged<bool>? onToggleSave;
   final ValueChanged<String>? onRenamed;
   final VoidCallback? onDeleted;
+  final VoidCallback? onShare;
 
   @override
   State<_ReelsMoreOptionsSheet> createState() => _ReelsMoreOptionsSheetState();
@@ -99,7 +103,10 @@ class _ReelsMoreOptionsSheetState extends State<_ReelsMoreOptionsSheet> {
               child: _QuickActionCard(
                 icon: MaterialSymbols.share,
                 label: 'Share',
-                onTap: () {},
+                onTap: () {
+                  Navigator.of(context).maybePop();
+                  widget.onShare?.call();
+                },
               ),
             ),
             const SizedBox(width: ReelVaultTokens.gutterSm),

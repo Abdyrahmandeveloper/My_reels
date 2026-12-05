@@ -8,6 +8,14 @@ enum SavedFilterMode {
 
   const SavedFilterMode(this.label);
   final String label;
+
+  /// The Reels scope that matches this tab, so tapping a clip keeps playing
+  /// the same category instead of jumping to the whole library.
+  String get reelsScope => switch (this) {
+    SavedFilterMode.all => 'saved',
+    SavedFilterMode.bookmarked => 'bookmarked',
+    SavedFilterMode.liked => 'liked',
+  };
 }
 
 enum SavedBadgeKind { bookmark, favorite }

@@ -3,7 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:my_reels/app.dart';
 import 'package:my_reels/core/icons/material_symbols.dart';
-import 'package:my_reels/features/reels_feed/presentation/widgets/instagram_heart_burst.dart';
 
 void main() {
   testWidgets('Scans the gallery, then browses folders and folder-only reels', (
@@ -28,17 +27,17 @@ void main() {
     }
     await tester.pumpAndSettle();
 
-    // The app opens on Reels now.
-    expect(find.text('All Videos'), findsAtLeastNWidgets(1));
+    // The app opens on Reels now, with a plain "My Reels" title and the
+    // folder chooser right below it.
+    expect(find.text('My Reels'), findsAtLeastNWidgets(1));
+    expect(find.text('All folders'), findsOneWidget);
     expect(find.text('Morning_Swell_1080p.mp4 · Nov 25, 2026'), findsOneWidget);
 
-    // Double-tapping the video likes it and shows the Instagram-style heart.
+    // Double-tapping the video likes it (the right-side heart fills in).
     await tester.tapAt(const Offset(215, 360));
     await tester.pump(const Duration(milliseconds: 60));
     await tester.tapAt(const Offset(215, 360));
     await tester.pump(const Duration(milliseconds: 80));
-    expect(find.byType(InstagramHeartBurst), findsOneWidget);
-    await tester.pump();
     expect(
       find.byIcon(MaterialSymbols.favoriteFilled),
       findsAtLeastNWidgets(1),
@@ -55,8 +54,7 @@ void main() {
     // --- Home ---
     await tester.tap(find.bySemanticsLabel('Home'));
     await tester.pumpAndSettle();
-    expect(find.text('My Reels'), findsOneWidget);
-    expect(find.text('All Videos'), findsAtLeastNWidgets(1));
+    expect(find.text('My Reels'), findsAtLeastNWidgets(1));
     expect(find.text('Camera'), findsAtLeastNWidgets(1));
     expect(find.text('Trips'), findsAtLeastNWidgets(1));
     expect(find.text('Switch'), findsAtLeastNWidgets(1));
@@ -112,7 +110,6 @@ void main() {
     await tester.tap(find.text('Play Reels'));
     await tester.pumpAndSettle();
     expect(find.text('Camera'), findsAtLeastNWidgets(1));
-    expect(find.text('All Videos'), findsNothing);
     expect(find.text('Morning_Swell_1080p.mp4 · Nov 25, 2026'), findsOneWidget);
     expect(find.text('No videos in this folder'), findsNothing);
 
@@ -129,7 +126,7 @@ void main() {
     await tester.tap(find.text('Shuffle'));
     await tester.pumpAndSettle();
     expect(find.text('Camera'), findsAtLeastNWidgets(1));
-    expect(find.text('All Videos'), findsNothing);
+    expect(find.text('All folders'), findsOneWidget);
 
     // --- Search opens from the folder profile with the keyboard focused ---
     await tester.tap(find.bySemanticsLabel('Open Camera folder profile').first);

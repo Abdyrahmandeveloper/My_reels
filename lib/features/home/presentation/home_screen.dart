@@ -29,7 +29,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with RouteAware {
     super.didChangeDependencies();
     if (_routeSubscribed) return;
     final route = ModalRoute.of(context);
-    if (route == null) return;
+    if (route is! PageRoute) return;
     appRouteObserver.subscribe(this, route);
     _routeSubscribed = true;
   }

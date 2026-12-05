@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:my_reels/core/storage/local_store.dart';
 
 enum FeedOrder {
   shuffle('Shuffle'),
@@ -32,9 +33,8 @@ class SettingsState {
   final double cacheMb;
   final bool cacheCleared;
 
-  String get cacheLabel => cacheCleared
-      ? '0.0 MB cached'
-      : '${cacheMb.toStringAsFixed(1)} MB cached';
+  String get cacheLabel =>
+      cacheCleared ? '0.0 MB cached' : '${cacheMb.toStringAsFixed(1)} MB cached';
 
   SettingsState copyWith({
     bool? startMuted,
@@ -60,44 +60,89 @@ class SettingsState {
 }
 
 final class SettingsNotifier extends Notifier<SettingsState> {
+  static const String _startMutedKey = 'settings.startMuted';
+  static const String _autoLoopKey = 'settings.autoLoop';
+  static const String _hideShortKey = 'settings.hideShortClips';
+  static const String _autoScanKey = 'settings.autoScan';
+  static const String _confirmDeleteKey = 'settings.confirmDelete';
+  static const String _feedOrderKey = 'settings.feedOrder';
+
+  static const SettingsState _defaults = SettingsState(
+    startMuted: true,
+    autoLoop: true,
+    hideShortClips: false,
+    autoScan: true,
+    confirmDelete: true,
+    feedOrder: FeedOrder.newest,
+    cacheMb: 42.6,
+    cacheCleared: false,
+  );
+
   @override
   SettingsState build() {
-    return const SettingsState(
-      startMuted: true,
-      autoLoop: true,
-      hideShortClips: false,
-      autoScan: true,
-      confirmDelete: true,
-      feedOrder: FeedOrder.newest,
-      cacheMb: 42.6,
+    final store = LocalStore.instance;
+    final orderName = store.readString(_feedOrderKey);
+    return SettingsState(
+      startMuted: store.readBool(_startMutedKey, fallback: _defaults.startMuted),
+      autoLoop: store.readBool(_autoLoopKey, fallback: _defaults.autoLoop),
+      hideShortClips: store.readBool(
+        _hideShortKey,
+        fallback: _defaults.hideShortClips,
+      ),
+      autoScan: store.readBool(_autoScanKey, fallback: _defaults.autoScan),
+      confirmDelete: store.readBool(
+        _confirmDeleteKey,
+        fallback: _defaults.confirmDelete,
+      ),
+      feedOrder: FeedOrder.values.firstWhere(
+        (order) => order.name == orderName,
+        orElse: () => _defaults.feedOrder,
+      ),
+      cacheMb: _defaults.cacheMb,
       cacheCleared: false,
     );
   }
 
+  void _persist() {
+    final store = LocalStore.instance;
+    store.write(_startMutedKey, state.startMuted);
+    store.write(_autoLoopKey, state.autoLoop);
+    store.write(_hideShortKey, state.hideShortClips);
+    store.write(_autoScanKey, state.autoScan);
+    store.write(_confirmDeleteKey, state.confirmDelete);
+    store.write(_feedOrderKey, state.feedOrder.name);
+  }
+
   void toggleStartMuted() {
     state = state.copyWith(startMuted: !state.startMuted);
+    _persist();
   }
 
   void toggleAutoLoop() {
     state = state.copyWith(autoLoop: !state.autoLoop);
+    _persist();
   }
 
   void toggleHideShortClips() {
     state = state.copyWith(hideShortClips: !state.hideShortClips);
+    _persist();
   }
 
   void toggleAutoScan() {
     state = state.copyWith(autoScan: !state.autoScan);
+    _persist();
   }
 
   void toggleConfirmDelete() {
     state = state.copyWith(confirmDelete: !state.confirmDelete);
+    _persist();
   }
 
   void cycleFeedOrder() {
     const values = FeedOrder.values;
     final nextIndex = (state.feedOrder.index + 1) % values.length;
     state = state.copyWith(feedOrder: values[nextIndex]);
+    _persist();
   }
 
   void clearCache() {
@@ -105,16 +150,8 @@ final class SettingsNotifier extends Notifier<SettingsState> {
   }
 
   void resetPreferences() {
-    state = const SettingsState(
-      startMuted: true,
-      autoLoop: true,
-      hideShortClips: false,
-      autoScan: true,
-      confirmDelete: true,
-      feedOrder: FeedOrder.newest,
-      cacheMb: 42.6,
-      cacheCleared: false,
-    );
+    state = _defaults;
+    _persist();
   }
 }
 
