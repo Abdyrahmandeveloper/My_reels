@@ -2,9 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:my_reels/core/navigation/app_nav.dart';
+import 'package:my_reels/core/playback/playback_coordinator.dart';
 import 'package:my_reels/core/widgets/reel_vault_bottom_nav_bar.dart';
 import 'package:my_reels/features/folders/presentation/folders_screen.dart';
 import 'package:my_reels/features/home/presentation/home_screen.dart';
+import 'package:my_reels/features/reels_feed/presentation/reels_feed_notifier.dart';
 import 'package:my_reels/features/reels_feed/presentation/reels_feed_screen.dart';
 import 'package:my_reels/features/saved_clips/presentation/saved_clips_screen.dart';
 import 'package:my_reels/features/search/presentation/search_screen.dart';
@@ -29,6 +31,10 @@ class _AppShellState extends ConsumerState<AppShell> {
 
     if (navigator.goBack()) return;
     if (activeTab != AppNavTab.reels) {
+      // Returning to the feed always resumes the whole library, never the
+      // temporary scope (a folder, Saved or a smart collection) that was open
+      // before the user left the tab.
+      ref.read(reelsFeedNotifierProvider.notifier).showAllVideos();
       navigator.resetToReels();
       return;
     }
@@ -66,6 +72,13 @@ class _AppShellState extends ConsumerState<AppShell> {
     final tokens = context.tokens;
     final activeTab = ref.watch(appNavTabProvider);
     _builtTabs.add(activeTab);
+
+    // Tabs are kept alive, so their videos must be told to stop the moment
+    // the user leaves the tab instead of relying on a later rebuild.
+    ref.listen<AppNavTab>(appNavTabProvider, (previous, next) {
+      if (previous == next) return;
+      PlaybackCoordinator.instance.pauseAll();
+    });
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle(

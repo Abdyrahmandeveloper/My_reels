@@ -53,6 +53,12 @@ final class ReelsFeedNotifier extends Notifier<ReelsFeedState> {
   }
 
   void showAllVideos({bool shuffle = false}) {
+    if (!shuffle &&
+        state.folderId == null &&
+        state.collection == null &&
+        state.focusedClipId == null) {
+      return;
+    }
     state = state.copyWith(
       folderId: null,
       sortMode: shuffle ? ReelsSortMode.shuffle : state.sortMode,

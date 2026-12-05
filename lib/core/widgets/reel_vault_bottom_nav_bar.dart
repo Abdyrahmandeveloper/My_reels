@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:my_reels/core/icons/material_symbols.dart';
 import 'package:my_reels/core/navigation/app_nav.dart';
+import 'package:my_reels/features/reels_feed/presentation/reels_feed_notifier.dart';
 import 'package:my_reels/theme/reel_vault_tokens.dart';
 
 class ReelVaultBottomNavBar extends ConsumerWidget {
@@ -51,9 +52,18 @@ class ReelVaultBottomNavBar extends ConsumerWidget {
                   ? MaterialSymbols.movieFilled
                   : MaterialSymbols.movie,
               isActive: selectedTab == AppNavTab.reels,
-              onTap: () => ref
-                  .read(appNavTabProvider.notifier)
-                  .selectTab(AppNavTab.reels),
+              onTap: () {
+                // Scopes opened from Saved, a folder, a smart collection or a
+                // search result are temporary. Tapping Reels always returns to
+                // the whole-library feed instead of staying stuck in that
+                // hand-off scope.
+                ref.read(reelsFeedNotifierProvider.notifier).showAllVideos();
+                if (selectedTab != AppNavTab.reels) {
+                  ref
+                      .read(appNavTabProvider.notifier)
+                      .selectTab(AppNavTab.reels);
+                }
+              },
             ),
             _NavIconButton(
               label: 'Folders',

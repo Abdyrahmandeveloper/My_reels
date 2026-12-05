@@ -1,6 +1,7 @@
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
+import 'package:my_reels/core/playback/playback_coordinator.dart';
 import 'package:my_reels/features/library/domain/gallery_models.dart';
 import 'package:my_reels/features/library/presentation/video_preload_cache.dart';
 import 'package:my_reels/features/library/presentation/widgets/media_thumbnail.dart';
@@ -117,10 +118,22 @@ class _GalleryVideoViewState extends State<GalleryVideoView>
         _needsRestart = false;
         controller.seekTo(Duration.zero);
       }
-      controller.play();
+      _play(controller);
     } else if (wasPlaying && !shouldPlay) {
-      controller.pause();
+      _pause(controller);
     }
+  }
+
+  /// Only one gallery player may own the audio output, so every start goes
+  /// through the coordinator and every stop releases ownership.
+  void _play(VideoPlayerController controller) {
+    PlaybackCoordinator.instance.requestPlay(controller);
+    controller.play();
+  }
+
+  void _pause(VideoPlayerController controller) {
+    controller.pause();
+    PlaybackCoordinator.instance.release(controller);
   }
 
   /// Pulling down the notification shade or a quick-settings panel reports
@@ -132,13 +145,13 @@ class _GalleryVideoViewState extends State<GalleryVideoView>
     if (controller == null) return;
     switch (state) {
       case AppLifecycleState.resumed:
-        if (widget.active && !widget.paused) controller.play();
+        if (widget.active && !widget.paused) _play(controller);
       case AppLifecycleState.inactive:
         return;
       case AppLifecycleState.paused:
       case AppLifecycleState.hidden:
       case AppLifecycleState.detached:
-        controller.pause();
+        _pause(controller);
     }
   }
 
@@ -173,7 +186,7 @@ class _GalleryVideoViewState extends State<GalleryVideoView>
       _loading = false;
       setState(() {});
       widget.onControllerReady?.call(controller);
-      if (widget.active && !widget.paused) controller.play();
+      if (widget.active && !widget.paused) _play(controller);
     } catch (_) {
       _loading = false;
       if (!mounted || token != _loadToken) return;
@@ -184,7 +197,9 @@ class _GalleryVideoViewState extends State<GalleryVideoView>
   void _disposeController() {
     final controller = _controller;
     _controller = null;
-    controller?.dispose();
+    if (controller == null) return;
+    PlaybackCoordinator.instance.release(controller);
+    controller.dispose();
   }
 
   void _togglePlayback() {
@@ -198,9 +213,9 @@ class _GalleryVideoViewState extends State<GalleryVideoView>
       return;
     }
     if (controller.value.isPlaying) {
-      controller.pause();
+      _pause(controller);
     } else {
-      controller.play();
+      _play(controller);
     }
     setState(() {});
   }
@@ -223,8 +238,10 @@ class _GalleryVideoViewState extends State<GalleryVideoView>
   }
 
   Widget _loadingSurface() {
+    // Reels and the landscape player letterbox every clip: the poster has to
+    // use the same geometry so the first frame never jumps in size.
     final cover =
-        widget.fillScreen || (widget.video.isPortrait && !widget.alwaysContain);
+        !widget.alwaysContain && (widget.fillScreen || widget.video.isPortrait);
     return Stack(
       fit: StackFit.expand,
       children: [

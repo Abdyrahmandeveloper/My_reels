@@ -247,10 +247,15 @@ class ReelsSnapScrollPhysics extends PageScrollPhysics {
     }
 
     final page = position.pixels / position.viewportDimension;
-    final thrown = velocity.abs() > 60;
-    final targetPage = thrown
-        ? (page + (velocity < 0 ? -0.05 : 0.05)).roundToDouble()
-        : page.roundToDouble();
+    // A real flick always advances exactly one clip, even when the finger only
+    // travelled a few pixels. This is what makes the feed feel instant.
+    double targetPage;
+    if (velocity.abs() > 120) {
+      final nearest = velocity > 0 ? page.ceilToDouble() : page.floorToDouble();
+      targetPage = nearest == page ? page + (velocity > 0 ? 1 : -1) : nearest;
+    } else {
+      targetPage = page.roundToDouble();
+    }
     final target = (targetPage * position.viewportDimension)
         .clamp(position.minScrollExtent, position.maxScrollExtent)
         .toDouble();
@@ -260,11 +265,15 @@ class ReelsSnapScrollPhysics extends PageScrollPhysics {
     }
 
     return ScrollSpringSimulation(
-      SpringDescription.withDampingRatio(mass: 0.3, stiffness: 640, ratio: 1.0),
+      SpringDescription.withDampingRatio(
+        mass: 0.18,
+        stiffness: 1400,
+        ratio: 1.0,
+      ),
       position.pixels,
       target,
-      velocity.clamp(-9000.0, 9000.0),
-      tolerance: const Tolerance(distance: 0.5, velocity: 30),
+      velocity.clamp(-12000.0, 12000.0),
+      tolerance: const Tolerance(distance: 0.25, velocity: 12),
     );
   }
 }

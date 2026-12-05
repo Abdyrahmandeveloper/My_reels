@@ -14,14 +14,19 @@ network. Likes, saves, tags, folders and watch history stay on the device.
 
 ## Highlights
 
-- **Vertical Reels feed** — full-screen, snapping, one clip per page, instant
-  pause on tap, double-tap to like, press-and-hold for 2× speed.
+- **Vertical Reels feed** — one clip per page with a fast spring snap,
+  letterboxed so the whole frame is always visible (nothing is cropped or
+  zoomed), instant pause/resume on tap and press-and-hold for 2× speed.
 - **Landscape player** — rotate to landscape for letterboxed playback with
   YouTube-style double-tap seeking (10 s back / forward).
 - **Folder stories** — Instagram-style stories built from the newest clips of
   every album, with per-folder progress and a “next folder” swipe.
 - **Preloaded playback** — the next two clips (and the previous one) are
   initialized ahead of time, so swiping never lands on a black frame.
+- **One player at a time** — every play request goes through a playback
+  coordinator: leaving the Reels tab, pushing a full-screen route or opening a
+  different screen stops the current clip immediately, so audio never keeps
+  playing behind another screen.
 - **Tags that actually work** — add `#hashtags` to a clip from the Reels
   metadata row, then find that clip by typing the tag (with or without `#`).
 - **Recent searches** — the last eight queries are kept on device and shown as
@@ -29,7 +34,8 @@ network. Likes, saves, tags, folders and watch history stay on the device.
 - **Smart collections** — auto-generated groups such as *Long videos*,
   *Vertical videos*, *This week* and *Never watched*.
 - **Saved clips** with scopes: all saved + liked, bookmarked only, liked only.
-  Tapping a card opens that scope as a reel, “Play All” plays it.
+  Tapping a card opens that scope as a reel, “Play All” plays it, and tapping
+  the Reels tab always returns to the full library feed.
 - **Storage cleanup** — biggest clips, duplicates and clips not watched in 30
   days, with safe removal from My Reels and optional deletion from the device.
 - **Everything persists** — likes, saves, tags, renames, hidden clips, mute
@@ -100,8 +106,7 @@ flutter build apk --release
 
 | Gesture | Action |
 | --- | --- |
-| Tap | Pause instantly (pause badge) / tap again to resume |
-| Double tap | Like the clip (heart fills, haptic feedback) |
+| Tap | Pause instantly (resume badge) / tap again to resume |
 | Swipe up / down | Next / previous clip with a stiff spring snap |
 | Press and hold the right rail | Play at 2× while held |
 | Fullscreen icon | Open the landscape player |

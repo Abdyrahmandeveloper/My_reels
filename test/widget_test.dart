@@ -33,11 +33,20 @@ void main() {
     expect(find.text('All folders'), findsOneWidget);
     expect(find.text('Morning_Swell_1080p.mp4 · Nov 25, 2026'), findsOneWidget);
 
-    // Double-tapping the video likes it (the right-side heart fills in).
+    // A single tap pauses the clip and the badge offers resume; tapping again
+    // resumes it. Taps never change the like state.
     await tester.tapAt(const Offset(215, 360));
-    await tester.pump(const Duration(milliseconds: 60));
+    await tester.pump(const Duration(milliseconds: 120));
+    expect(find.byIcon(MaterialSymbols.playArrow), findsOneWidget);
+
     await tester.tapAt(const Offset(215, 360));
-    await tester.pump(const Duration(milliseconds: 80));
+    await tester.pump(const Duration(milliseconds: 120));
+    expect(find.byIcon(MaterialSymbols.playArrow), findsNothing);
+    expect(find.byIcon(MaterialSymbols.favoriteFilled), findsNothing);
+
+    // Liking happens only through the action rail.
+    await tester.tap(find.bySemanticsLabel('Like video'));
+    await tester.pump(const Duration(milliseconds: 120));
     expect(
       find.byIcon(MaterialSymbols.favoriteFilled),
       findsAtLeastNWidgets(1),

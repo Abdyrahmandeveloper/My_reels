@@ -1,9 +1,9 @@
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:my_reels/core/icons/material_symbols.dart';
+import 'package:my_reels/core/playback/playback_coordinator.dart';
 import 'package:my_reels/features/folders/presentation/folder_profile_screen.dart';
 import 'package:my_reels/features/library/domain/gallery_models.dart';
 import 'package:my_reels/features/library/presentation/interactions_notifier.dart';
@@ -31,20 +31,23 @@ class ReelsClipPage extends ConsumerStatefulWidget {
 }
 
 class _ReelsClipPageState extends ConsumerState<ReelsClipPage> {
-  static const Duration _doubleTapWindow = Duration(milliseconds: 260);
-
   VideoPlayerController? _controller;
   String? _controllerClipId;
   bool _speedBoost = false;
   bool _paused = false;
-  DateTime? _lastTapAt;
 
   @override
   void didUpdateWidget(ReelsClipPage oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.isActive && !widget.isActive) {
+      // Swiping away, changing tabs or pushing a route must silence this clip
+      // immediately, otherwise its audio keeps playing from another screen.
       _paused = false;
-      _lastTapAt = null;
+      final controller = _controller;
+      if (controller != null) {
+        controller.pause();
+        PlaybackCoordinator.instance.release(controller);
+      }
     } else if (!oldWidget.isActive && widget.isActive) {
       _markWatched();
     }
@@ -59,7 +62,10 @@ class _ReelsClipPageState extends ConsumerState<ReelsClipPage> {
   void _handleControllerReady(String clipId, VideoPlayerController controller) {
     if (!mounted) return;
     controller.setPlaybackSpeed(_speedBoost ? 2.0 : 1.0);
-    if (_paused) controller.pause();
+    if (_paused || !widget.isActive) {
+      controller.pause();
+      PlaybackCoordinator.instance.release(controller);
+    }
     setState(() {
       _controller = controller;
       _controllerClipId = clipId;
@@ -78,22 +84,9 @@ class _ReelsClipPageState extends ConsumerState<ReelsClipPage> {
     if (mounted) setState(() {});
   }
 
-  /// A single tap stops the clip instantly and shows the pause badge. A
-  /// second tap inside the double-tap window means "like" and resumes.
-  void _handleTap(ReelClipItem clip) {
-    final now = DateTime.now();
-    final lastTap = _lastTapAt;
-    final isDoubleTap =
-        lastTap != null && now.difference(lastTap) <= _doubleTapWindow;
-
-    if (isDoubleTap) {
-      _lastTapAt = null;
-      _setPaused(false);
-      _like(clip);
-      return;
-    }
-
-    _lastTapAt = now;
+  /// A tap is a pure play/pause toggle: nothing else happens on tap, so a
+  /// quick second tap can never change the clip's like state.
+  void _handleTap() {
     _setPaused(!_paused);
   }
 
@@ -103,17 +96,14 @@ class _ReelsClipPageState extends ConsumerState<ReelsClipPage> {
     if (controller != null) {
       if (paused) {
         controller.pause();
+        PlaybackCoordinator.instance.release(controller);
       } else {
+        PlaybackCoordinator.instance.requestPlay(controller);
         controller.play();
       }
     }
     if (mounted) setState(() {});
     if (!paused && widget.isActive) _markWatched();
-  }
-
-  void _like(ReelClipItem clip) {
-    ref.read(interactionsProvider.notifier).setLiked(clip.id, true);
-    HapticFeedback.lightImpact();
   }
 
   void _seekTo(Duration duration, double value) {
@@ -139,6 +129,9 @@ class _ReelsClipPageState extends ConsumerState<ReelsClipPage> {
           paused: _paused,
           muted: clip.isMuted,
           fillScreen: true,
+          // Every clip is shown whole: wide and square videos are letterboxed
+          // instead of being zoomed until their edges are cropped away.
+          alwaysContain: true,
           enableTapToggle: false,
           enableGestures: false,
           showLoadingIndicator: false,
@@ -149,24 +142,29 @@ class _ReelsClipPageState extends ConsumerState<ReelsClipPage> {
         Positioned.fill(
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
-            onTap: () => _handleTap(clip),
+            onTap: _handleTap,
           ),
         ),
         if (_paused)
           Positioned.fill(
             child: IgnorePointer(
               child: Center(
-                child: ClipOval(
-                  child: BackdropFilter(
-                    filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-                    child: Container(
-                      width: 72,
-                      height: 72,
-                      color: Colors.black.withValues(alpha: 0.38),
-                      child: const Icon(
-                        MaterialSymbols.pause,
-                        size: 34,
-                        color: Colors.white,
+                child: Semantics(
+                  label: 'Video paused, tap to resume',
+                  child: ClipOval(
+                    child: BackdropFilter(
+                      filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+                      child: Container(
+                        width: 72,
+                        height: 72,
+                        color: Colors.black.withValues(alpha: 0.38),
+                        // Paused, so the badge offers the action that is
+                        // available: resume the clip.
+                        child: const Icon(
+                          MaterialSymbols.playArrow,
+                          size: 34,
+                          color: Colors.white,
+                        ),
                       ),
                     ),
                   ),
