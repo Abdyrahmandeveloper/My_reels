@@ -89,6 +89,42 @@ On first launch the app asks for video access only (`READ_MEDIA_VIDEO`, or
 scanned into folders. On desktop/tests the demo library in `assets/images/` is
 used instead, so the UI can be explored without a device.
 
+### Live preview on this computer (no device needed)
+
+The UI can be rendered on this machine at phone size and captured as PNGs, which
+is how the layout is checked without an emulator:
+
+```bash
+./tool/preview.sh            # writes build/preview/01_reels_feed.png etc.
+```
+
+`test/preview_test.dart` pumps `MyReelsApp` in a 430×884 viewport, loads the
+bundled fonts, drives a single tap (so the paused badge shows the resume glyph)
+and captures the Reels, Home and Saved screens. Open the PNGs in any viewer or
+the Preview panel to inspect the layout. Video playback itself still needs a
+device/emulator (the desktop build shows posters only).
+
+### Android emulator on this machine
+
+```bash
+# Install once (needs ~2 GB free and a working network):
+sdkmanager "platform-tools" "emulator" \
+  "system-images;android-34;google_apis;x86_64"
+avdmanager create avd -n myreels -k "system-images;android-34;google_apis;x86_64"
+flutter emulators --launch myreels
+flutter run
+```
+
+Notes:
+- This machine's default DNS rewrites `repo.maven.apache.org` and
+  `plugins.gradle.org` to `127.0.0.1`, so Gradle cannot resolve them. Point
+  Maven Central / the plugin portal at a mirror (e.g. `maven.aliyun.com`) via
+  `~/.gradle/init.d/*.gradle`, or fix DNS, before building on Android.
+- `flutter.ndkVersion` is `28.2.13676358`; the SDK's `28.2.13676358` and
+  `27.3.13750724` directories are empty here. Install a complete NDK (or pin
+  `ndkVersion` in `android/app/build.gradle.kts` to an installed one) before
+  the native build can run.
+
 ### Build a release APK
 
 ```bash
