@@ -3,6 +3,15 @@ import 'package:my_reels/features/library/presentation/interactions_notifier.dar
 import 'package:my_reels/features/library/presentation/library_notifier.dart';
 import 'package:my_reels/features/library/presentation/library_prefs_notifier.dart';
 import 'package:my_reels/features/search/domain/search_models.dart';
+import 'package:my_reels/core/navigation/app_nav.dart';
+
+/// Bumped when a search icon asks the Search tab to open with the keyboard.
+final searchFocusRequestProvider = StateProvider<int>((ref) => 0);
+
+void openSearch(WidgetRef ref) {
+  ref.read(searchFocusRequestProvider.notifier).state++;
+  ref.read(appNavTabProvider.notifier).selectTab(AppNavTab.search);
+}
 
 /// Places filtered tiles using CSS Grid auto-placement (`grid-cols-3`, `row-span-2`).
 ({List<PlacedExploreTile> placed, int totalRows}) _placeTiles({
@@ -102,7 +111,8 @@ final class SearchNotifier extends Notifier<SearchState> {
       for (final folder in library.folders)
         if (!folder.isAll &&
             folder.videoCount > 0 &&
-            prefs.isVisible(folder.id))
+            prefs.isVisible(folder.id) &&
+            prefs.isInFeed(folder.id))
           ExploreFilterPill(id: folder.id, label: folder.name),
       if (interactions.likedIds.isNotEmpty)
         const ExploreFilterPill(id: 'liked', label: 'Liked'),
@@ -111,7 +121,8 @@ final class SearchNotifier extends Notifier<SearchState> {
     final tiles = <ExploreVideoTile>[
       for (final video in library.videos)
         if (!interactions.isHidden(video.id) &&
-            video.folderIds.any(prefs.isVisible))
+            video.folderIds.any(prefs.isVisible) &&
+            video.folderIds.any(prefs.isInFeed))
           ExploreVideoTile(
             id: video.id,
             title: video.fileName,

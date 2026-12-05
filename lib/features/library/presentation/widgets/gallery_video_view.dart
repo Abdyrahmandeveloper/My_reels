@@ -18,6 +18,10 @@ class GalleryVideoView extends StatefulWidget {
     this.showBackdrop = true,
     this.alwaysContain = false,
     this.enableTapToggle = true,
+    this.enableGestures = true,
+    this.autoLoad = true,
+    this.showLoadingIndicator = true,
+    this.showPlayIcon = true,
     this.onControllerReady,
     this.onTap,
   });
@@ -32,6 +36,17 @@ class GalleryVideoView extends StatefulWidget {
   /// portrait videos edge to edge.
   final bool alwaysContain;
   final bool enableTapToggle;
+
+  /// When false the caller owns tap/double-tap handling (used by Reels).
+  final bool enableGestures;
+
+  /// When false the controller is only created after [active] becomes true.
+  /// Offscreen Home cards use this so they do not initialize every video.
+  final bool autoLoad;
+  final bool showLoadingIndicator;
+
+  /// Reels hides the play glyph so a swipe never flashes a pause button.
+  final bool showPlayIcon;
   final ValueChanged<VideoPlayerController>? onControllerReady;
   final VoidCallback? onTap;
 
@@ -43,6 +58,7 @@ class _GalleryVideoViewState extends State<GalleryVideoView>
     with WidgetsBindingObserver {
   VideoPlayerController? _controller;
   bool _failed = false;
+  bool _loading = false;
   bool _disposed = false;
   int _loadToken = 0;
 
@@ -50,7 +66,7 @@ class _GalleryVideoViewState extends State<GalleryVideoView>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _load();
+    if (widget.autoLoad || widget.active) _load();
   }
 
   @override
@@ -60,11 +76,15 @@ class _GalleryVideoViewState extends State<GalleryVideoView>
       _loadToken++;
       _disposeController();
       _failed = false;
-      _load();
+      _loading = false;
+      if (widget.autoLoad || widget.active) _load();
       return;
     }
     final controller = _controller;
-    if (controller == null) return;
+    if (controller == null) {
+      if (widget.active && !_failed && !_loading) _load();
+      return;
+    }
     if (oldWidget.active != widget.active) {
       if (widget.active) {
         controller.play();
@@ -89,8 +109,11 @@ class _GalleryVideoViewState extends State<GalleryVideoView>
   }
 
   Future<void> _load() async {
+    if (_loading || _disposed) return;
+    _loading = true;
     final token = ++_loadToken;
     if (!widget.video.isPlayable) {
+      _loading = false;
       if (mounted) setState(() => _failed = true);
       return;
     }
@@ -106,10 +129,12 @@ class _GalleryVideoViewState extends State<GalleryVideoView>
       await controller.setLooping(widget.loop);
       await controller.setVolume(widget.muted ? 0 : 1);
       _controller = controller;
+      _loading = false;
       setState(() {});
       widget.onControllerReady?.call(controller);
       if (widget.active) controller.play();
     } catch (_) {
+      _loading = false;
       if (!mounted || token != _loadToken) return;
       setState(() => _failed = true);
     }
@@ -148,103 +173,107 @@ class _GalleryVideoViewState extends State<GalleryVideoView>
     super.dispose();
   }
 
+  Widget _loadingSurface() {
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        if (widget.video.isPortrait && !widget.alwaysContain)
+          MediaThumbnail(image: widget.video.thumbnail, decodeSize: 900)
+        else ...[
+          if (widget.showBackdrop) MediaBackdrop(image: widget.video.thumbnail),
+          Center(
+            child: MediaThumbnail(
+              image: widget.video.thumbnail,
+              fit: BoxFit.contain,
+              decodeSize: 1000,
+            ),
+          ),
+        ],
+        if (widget.showLoadingIndicator && !_failed)
+          const Center(
+            child: SizedBox(
+              width: 28,
+              height: 28,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _videoSurface(VideoPlayerValue value) {
+    final size = value.size;
+    final videoWidget = SizedBox(
+      width: size.width,
+      height: size.height,
+      child: VideoPlayer(_controller!),
+    );
+
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        if ((!widget.video.isPortrait || widget.alwaysContain) &&
+            widget.showBackdrop)
+          MediaBackdrop(image: widget.video.thumbnail)
+        else
+          const ColoredBox(color: Color(0xFF0B0D10)),
+        if (widget.video.isPortrait && !widget.alwaysContain)
+          FittedBox(
+            fit: BoxFit.cover,
+            clipBehavior: Clip.hardEdge,
+            child: videoWidget,
+          )
+        else
+          Center(
+            child: AspectRatio(
+              aspectRatio: value.aspectRatio <= 0 ? 16 / 9 : value.aspectRatio,
+              child: videoWidget,
+            ),
+          ),
+        if (widget.showPlayIcon && !value.isPlaying)
+          Center(
+            child: ClipOval(
+              child: BackdropFilter(
+                filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+                child: Container(
+                  width: 64,
+                  height: 64,
+                  color: Colors.black.withValues(alpha: 0.35),
+                  child: const Icon(
+                    Icons.play_arrow_rounded,
+                    size: 36,
+                    color: Colors.white,
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _withGestures(Widget child) {
+    if (!widget.enableGestures) return child;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () {
+        _togglePlayback();
+        if (widget.enableTapToggle) widget.onTap?.call();
+      },
+      child: child,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final controller = _controller;
     if (controller == null || !controller.value.isInitialized) {
-      return GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: widget.onTap,
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            if (widget.video.isPortrait && !widget.alwaysContain)
-              MediaThumbnail(image: widget.video.thumbnail, decodeSize: 900)
-            else ...[
-              if (widget.showBackdrop)
-                MediaBackdrop(image: widget.video.thumbnail),
-              Center(
-                child: MediaThumbnail(
-                  image: widget.video.thumbnail,
-                  fit: BoxFit.contain,
-                  decodeSize: 1000,
-                ),
-              ),
-            ],
-            if (!_failed)
-              const Center(
-                child: SizedBox(
-                  width: 28,
-                  height: 28,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                ),
-              ),
-          ],
-        ),
-      );
+      return _withGestures(_loadingSurface());
     }
 
     return ValueListenableBuilder<VideoPlayerValue>(
       valueListenable: controller,
-      builder: (context, value, _) {
-        final size = value.size;
-        final videoWidget = SizedBox(
-          width: size.width,
-          height: size.height,
-          child: VideoPlayer(controller),
-        );
-
-        return GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: () {
-            _togglePlayback();
-            if (widget.enableTapToggle) widget.onTap?.call();
-          },
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              if ((!widget.video.isPortrait || widget.alwaysContain) &&
-                  widget.showBackdrop)
-                MediaBackdrop(image: widget.video.thumbnail)
-              else
-                const ColoredBox(color: Color(0xFF0B0D10)),
-              if (widget.video.isPortrait && !widget.alwaysContain)
-                FittedBox(
-                  fit: BoxFit.cover,
-                  clipBehavior: Clip.hardEdge,
-                  child: videoWidget,
-                )
-              else
-                Center(
-                  child: AspectRatio(
-                    aspectRatio: value.aspectRatio <= 0
-                        ? 16 / 9
-                        : value.aspectRatio,
-                    child: videoWidget,
-                  ),
-                ),
-              if (!value.isPlaying)
-                Center(
-                  child: ClipOval(
-                    child: BackdropFilter(
-                      filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
-                      child: Container(
-                        width: 64,
-                        height: 64,
-                        color: Colors.black.withValues(alpha: 0.35),
-                        child: const Icon(
-                          Icons.play_arrow_rounded,
-                          size: 36,
-                          color: Colors.white,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        );
-      },
+      builder: (context, value, _) => _withGestures(_videoSurface(value)),
     );
   }
 }

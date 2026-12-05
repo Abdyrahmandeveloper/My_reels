@@ -39,7 +39,8 @@ class SettingsScreen extends ConsumerWidget {
     final settings = ref.watch(settingsNotifierProvider);
     final library = ref.watch(libraryProvider.select((s) => s.library));
     final prefs = ref.watch(libraryPrefsProvider);
-    final folders = library?.folders
+    final folders =
+        library?.folders
             .where((folder) => !folder.isAll && !folder.isLiked)
             .toList() ??
         const <GalleryFolder>[];
@@ -105,8 +106,9 @@ class SettingsScreen extends ConsumerWidget {
                           title: 'Default Feed Order',
                           subtitle: 'Applied when opening My Reels',
                           onTap: () {
-                            final next = FeedOrder.values[
-                                (settings.feedOrder.index + 1) %
+                            final next =
+                                FeedOrder.values[(settings.feedOrder.index +
+                                        1) %
                                     FeedOrder.values.length];
                             ref
                                 .read(settingsNotifierProvider.notifier)
@@ -118,13 +120,13 @@ class SettingsScreen extends ConsumerWidget {
                                   FeedOrder.newest => ReelsSortMode.newest,
                                   FeedOrder.oldest => ReelsSortMode.oldest,
                                 });
-                            ref
-                                .read(homeNotifierProvider.notifier)
-                                .setSortMode(switch (next) {
-                                  FeedOrder.shuffle => HomeSortMode.shuffle,
-                                  FeedOrder.newest => HomeSortMode.newest,
-                                  FeedOrder.oldest => HomeSortMode.oldest,
-                                });
+                            ref.read(homeNotifierProvider.notifier).setSortMode(
+                              switch (next) {
+                                FeedOrder.shuffle => HomeSortMode.shuffle,
+                                FeedOrder.newest => HomeSortMode.newest,
+                                FeedOrder.oldest => HomeSortMode.oldest,
+                              },
+                            );
                           },
                           trailing: Row(
                             mainAxisSize: MainAxisSize.min,
@@ -248,9 +250,7 @@ class SettingsScreen extends ConsumerWidget {
                             ref
                                 .read(interactionsProvider.notifier)
                                 .restoreAll();
-                            ref
-                                .read(libraryPrefsProvider.notifier)
-                                .showAll();
+                            ref.read(libraryPrefsProvider.notifier).resetAll();
                             ref
                                 .read(reelsFeedNotifierProvider.notifier)
                                 .selectSortMode(ReelsSortMode.newest);
@@ -361,7 +361,8 @@ class _LibrarySummaryStrip extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final tokens = context.tokens;
     final library = ref.watch(libraryProvider.select((s) => s.library));
-    final folderCount = library?.folders
+    final folderCount =
+        library?.folders
             .where((folder) => !folder.isAll && !folder.isLiked)
             .length ??
         0;

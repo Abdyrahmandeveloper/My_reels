@@ -94,7 +94,8 @@ final reelsClipsProvider = Provider<List<ReelClipItem>>((ref) {
       savedIds: interactions.savedIds,
     ))
       if (!interactions.isHidden(video.id) &&
-          video.folderIds.any(prefs.isVisible))
+          video.folderIds.any(prefs.isVisible) &&
+          video.folderIds.any(prefs.isInFeed))
         video,
   ];
 
@@ -116,7 +117,8 @@ ReelClipItem buildReelClip(
   InteractionsState interactions, {
   String? scope,
 }) {
-  final folderId = scope == null || scope == 'all' || scope == 'liked' || scope == 'saved'
+  final folderId =
+      scope == null || scope == 'all' || scope == 'liked' || scope == 'saved'
       ? video.folderIds.firstOrNull ?? 'all'
       : scope;
   final folder = library.folderById(folderId);

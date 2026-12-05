@@ -1,11 +1,12 @@
 import 'dart:ui';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:my_reels/core/icons/material_symbols.dart';
-import 'package:my_reels/core/navigation/app_nav.dart';
-import 'package:my_reels/features/folders/presentation/folders_notifier.dart';
+import 'package:my_reels/features/folders/presentation/folder_profile_screen.dart';
 import 'package:my_reels/features/library/presentation/interactions_notifier.dart';
+import 'package:my_reels/features/library/presentation/widgets/gallery_video_view.dart';
 import 'package:my_reels/features/library/presentation/widgets/media_thumbnail.dart';
 import 'package:my_reels/features/reels_feed/domain/reels_feed_models.dart';
 import 'package:my_reels/features/reels_feed/presentation/open_video_as_reel.dart';
@@ -16,9 +17,10 @@ import 'package:my_reels/features/video_actions/presentation/video_details_sheet
 import 'package:my_reels/theme/reel_vault_tokens.dart';
 
 class ReelPostCard extends ConsumerWidget {
-  const ReelPostCard({super.key, required this.clip});
+  const ReelPostCard({super.key, required this.clip, this.active = true});
 
   final ReelClipItem clip;
+  final bool active;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -35,7 +37,7 @@ class ReelPostCard extends ConsumerWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             _PostHeader(clip: clip),
-            _PostVideoPreview(clip: clip),
+            _PostVideoPreview(clip: clip, active: active),
             _PostActionRow(clip: clip),
             _PostCaption(clip: clip),
           ],
@@ -67,7 +69,7 @@ class _PostHeader extends ConsumerWidget {
               label: 'Open ${clip.folderName} folder profile',
               child: GestureDetector(
                 behavior: HitTestBehavior.opaque,
-                onTap: () => _openFolderProfile(ref, clip.folderName),
+                onTap: () => _openFolderProfile(context, ref, clip.folderName),
                 child: Row(
                   children: [
                     Container(
@@ -141,14 +143,75 @@ class _PostHeader extends ConsumerWidget {
   }
 }
 
-class _PostVideoPreview extends ConsumerWidget {
-  const _PostVideoPreview({required this.clip});
+class _PostVideoPreview extends ConsumerStatefulWidget {
+  const _PostVideoPreview({required this.clip, required this.active});
 
   final ReelClipItem clip;
+  final bool active;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_PostVideoPreview> createState() => _PostVideoPreviewState();
+}
+
+class _PostVideoPreviewState extends ConsumerState<_PostVideoPreview> {
+  ScrollPosition? _scrollPosition;
+  bool _subscribed = false;
+  bool _visible = false;
+  bool _updateScheduled = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_subscribed) return;
+    final scrollable = Scrollable.maybeOf(context);
+    _scrollPosition = scrollable?.position;
+    _scrollPosition?.addListener(_scheduleVisibilityCheck);
+    _subscribed = true;
+    _scheduleVisibilityCheck();
+  }
+
+  @override
+  void didUpdateWidget(_PostVideoPreview oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.active != widget.active) _scheduleVisibilityCheck();
+  }
+
+  void _scheduleVisibilityCheck() {
+    if (_updateScheduled) return;
+    _updateScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _updateScheduled = false;
+      if (mounted) _updateVisibility();
+    });
+  }
+
+  void _updateVisibility() {
+    final renderObject = context.findRenderObject();
+    if (renderObject is! RenderBox || !renderObject.hasSize) return;
+    final top = renderObject.localToGlobal(Offset.zero).dy;
+    final height = renderObject.size.height;
+    if (height <= 0) return;
+    final screenHeight = MediaQuery.sizeOf(context).height;
+    final visibleHeight =
+        (math.min(top + height, screenHeight) - math.max(top, 0.0)).clamp(
+          0.0,
+          height,
+        );
+    final nextVisible = visibleHeight / height >= 0.55;
+    if (nextVisible != _visible) setState(() => _visible = nextVisible);
+  }
+
+  @override
+  void dispose() {
+    _scrollPosition?.removeListener(_scheduleVisibilityCheck);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final tokens = context.tokens;
+    final clip = widget.clip;
+    final play = widget.active && _visible;
 
     return AspectRatio(
       aspectRatio: clip.video.feedAspectRatio,
@@ -164,9 +227,14 @@ class _PostVideoPreview extends ConsumerWidget {
                 behavior: HitTestBehavior.opaque,
                 onTap: () =>
                     openVideoAsReel(ref, videoId: clip.id, folderId: 'all'),
-                child: MediaThumbnail(
-                  image: clip.frame,
-                  decodeSize: 1290,
+                child: GalleryVideoView(
+                  video: clip.video,
+                  active: play,
+                  muted: clip.isMuted,
+                  autoLoad: false,
+                  enableGestures: false,
+                  showLoadingIndicator: false,
+                  showPlayIcon: false,
                 ),
               ),
             ),
@@ -416,9 +484,12 @@ class _ActionIconButtonState extends State<_ActionIconButton> {
   }
 }
 
-void _openFolderProfile(WidgetRef ref, String folderName) {
-  ref.read(foldersNotifierProvider.notifier).openFolderByName(folderName);
-  ref.read(appNavTabProvider.notifier).selectTab(AppNavTab.folders);
+void _openFolderProfile(
+  BuildContext context,
+  WidgetRef ref,
+  String folderName,
+) {
+  FolderProfileScreen.openByName(context, ref, folderName);
 }
 
 class _PostSwitchPill extends StatelessWidget {

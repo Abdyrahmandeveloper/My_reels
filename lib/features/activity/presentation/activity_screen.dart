@@ -54,8 +54,7 @@ class _ActivityScreenState extends ConsumerState<ActivityScreen> {
     if (library != null) {
       for (final event in interactions.events) {
         if (interactions.isHidden(event.videoId)) continue;
-        if (_filter != _ActivityFilter.all &&
-            event.kind.name != _filter.name) {
+        if (_filter != _ActivityFilter.all && event.kind.name != _filter.name) {
           continue;
         }
         final video = library.videoById(event.videoId);
@@ -66,8 +65,7 @@ class _ActivityScreenState extends ConsumerState<ActivityScreen> {
             event: event,
             video: video,
             folderName: folder?.name ?? video.folderName,
-            folderAvatar:
-                folder?.cover?.thumbnail ?? video.thumbnail,
+            folderAvatar: folder?.cover?.thumbnail ?? video.thumbnail,
           ),
         );
       }
@@ -108,12 +106,16 @@ class _ActivityScreenState extends ConsumerState<ActivityScreen> {
                                   size: 40,
                                   color: Color(0xFF9CA3AF),
                                 ),
-                                const SizedBox(height: ReelVaultTokens.gutterMd),
+                                const SizedBox(
+                                  height: ReelVaultTokens.gutterMd,
+                                ),
                                 const Text(
                                   'No activity yet',
                                   style: ReelVaultTypography.titleLg,
                                 ),
-                                const SizedBox(height: ReelVaultTokens.gutterXs),
+                                const SizedBox(
+                                  height: ReelVaultTokens.gutterXs,
+                                ),
                                 Text(
                                   'Clips you like, save or tag will show up here.',
                                   textAlign: TextAlign.center,

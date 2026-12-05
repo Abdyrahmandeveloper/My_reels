@@ -7,6 +7,21 @@ import 'package:photo_manager_image_provider/photo_manager_image_provider.dart';
 
 /// Renders a gallery thumbnail (or a bundled demo image) at a small decode
 /// size so large libraries scroll smoothly.
+ImageProvider mediaImageProvider(MediaImage image, {int decodeSize = 400}) {
+  final entity = image.entity;
+  if (entity != null) {
+    return AssetEntityImageProvider(
+      entity,
+      isOriginal: false,
+      thumbnailSize: ThumbnailSize.square(decodeSize),
+    );
+  }
+  return ResizeImage(
+    AssetImage(image.asset ?? 'assets/images/post_bigsur.png'),
+    width: decodeSize,
+  );
+}
+
 class MediaThumbnail extends StatelessWidget {
   const MediaThumbnail({
     super.key,
@@ -27,24 +42,8 @@ class MediaThumbnail extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final entity = image.entity;
-    if (entity == null) {
-      return Image.asset(
-        image.asset ?? 'assets/images/post_bigsur.png',
-        fit: fit,
-        width: width,
-        height: height,
-        alignment: alignment,
-        cacheWidth: decodeSize,
-      );
-    }
-
     return Image(
-      image: AssetEntityImageProvider(
-        entity,
-        isOriginal: false,
-        thumbnailSize: ThumbnailSize.square(decodeSize),
-      ),
+      image: mediaImageProvider(image, decodeSize: decodeSize),
       fit: fit,
       width: width,
       height: height,
@@ -80,7 +79,6 @@ class MediaBackdrop extends StatelessWidget {
             child: MediaThumbnail(image: image, decodeSize: 220),
           ),
         ),
-        const ColoredBox(color: Color(0x99000000)),
       ],
     );
   }

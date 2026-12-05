@@ -1,10 +1,10 @@
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:my_reels/core/icons/material_symbols.dart';
-import 'package:my_reels/core/navigation/app_nav.dart';
-import 'package:my_reels/features/folders/presentation/folders_notifier.dart';
+import 'package:my_reels/features/folders/presentation/folder_profile_screen.dart';
 import 'package:my_reels/features/library/domain/gallery_models.dart';
 import 'package:my_reels/features/library/presentation/interactions_notifier.dart';
 import 'package:my_reels/features/library/presentation/widgets/gallery_video_view.dart';
@@ -12,6 +12,7 @@ import 'package:my_reels/features/library/presentation/widgets/media_thumbnail.d
 import 'package:my_reels/features/reels_feed/domain/reels_feed_models.dart';
 import 'package:my_reels/features/reels_feed/presentation/landscape_reel_viewer.dart';
 import 'package:my_reels/features/reels_feed/presentation/reels_feed_notifier.dart';
+import 'package:my_reels/features/reels_feed/presentation/widgets/instagram_heart_burst.dart';
 import 'package:my_reels/features/video_actions/domain/video_action_models.dart';
 import 'package:my_reels/features/video_actions/presentation/delete_video_dialog.dart';
 import 'package:my_reels/features/video_actions/presentation/reels_more_options_sheet.dart';
@@ -32,23 +33,60 @@ class ReelsClipPage extends ConsumerStatefulWidget {
 class _ReelsClipPageState extends ConsumerState<ReelsClipPage> {
   VideoPlayerController? _controller;
   String? _controllerClipId;
+  final List<_HeartBurstEntry> _hearts = <_HeartBurstEntry>[];
+  int _heartCounter = 0;
+  Offset? _doubleTapPosition;
+  bool _speedBoost = false;
 
   void _handleControllerReady(String clipId, VideoPlayerController controller) {
     if (!mounted) return;
+    controller.setPlaybackSpeed(_speedBoost ? 2.0 : 1.0);
     setState(() {
       _controller = controller;
       _controllerClipId = clipId;
     });
   }
 
-  void _seekTo(VideoPlayerController controller, Duration duration, double value) {
-    final target = duration * value.clamp(0.0, 1.0);
-    controller.seekTo(target);
+  void _setSpeedBoost(bool boost) {
+    if (_speedBoost == boost) return;
+    _speedBoost = boost;
+    try {
+      _controller?.setPlaybackSpeed(boost ? 2.0 : 1.0);
+    } catch (_) {
+      // The controller can be torn down between pointer down and up.
+    }
+    if (mounted) setState(() {});
+  }
+
+  void _togglePlayback() {
+    final controller = _controller;
+    if (controller == null) return;
+    if (controller.value.isPlaying) {
+      controller.pause();
+    } else {
+      controller.play();
+    }
+    setState(() {});
+  }
+
+  void _likeAt(ReelClipItem clip, Offset position) {
+    ref.read(interactionsProvider.notifier).setLiked(clip.id, true);
+    HapticFeedback.mediumImpact();
+    final id = ++_heartCounter;
+    setState(() => _hearts.add(_HeartBurstEntry(id, position)));
+  }
+
+  void _removeHeart(int id) {
+    if (!mounted) return;
+    setState(() => _hearts.removeWhere((heart) => heart.id == id));
+  }
+
+  void _seekTo(Duration duration, double value) {
+    _controller?.seekTo(duration * value.clamp(0.0, 1.0));
   }
 
   @override
   Widget build(BuildContext context) {
-    final tokens = context.tokens;
     final clips = ref.watch(reelsClipsProvider);
     if (clips.isEmpty) return const SizedBox.shrink();
     final clip = clips[widget.index.clamp(0, clips.length - 1)];
@@ -66,51 +104,82 @@ class _ReelsClipPageState extends ConsumerState<ReelsClipPage> {
           video: clip.video,
           active: widget.isActive,
           muted: clip.isMuted,
+          enableTapToggle: false,
+          enableGestures: false,
+          showLoadingIndicator: false,
+          showPlayIcon: false,
           onControllerReady: (controller) =>
               _handleControllerReady(clip.id, controller),
         ),
-        // Top vignette
         Positioned(
           top: 0,
           left: 0,
           right: 0,
-          height: 176,
-          child: IgnorePointer(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [
-                    tokens.surface.withValues(alpha: 0.8),
-                    tokens.surface.withValues(alpha: 0.35),
-                    Colors.transparent,
-                  ],
-                  stops: const [0.0, 0.5, 1.0],
-                ),
-              ),
-            ),
+          bottom: 0,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: _togglePlayback,
+            onDoubleTapDown: (details) =>
+                _doubleTapPosition = details.localPosition,
+            onDoubleTap: () {
+              final size = MediaQuery.sizeOf(context);
+              _likeAt(clip, _doubleTapPosition ?? size.center(Offset.zero));
+            },
           ),
         ),
-        // Bottom vignette
+        for (final heart in _hearts)
+          Positioned(
+            left: heart.position.dx - 59,
+            top: heart.position.dy - 59,
+            child: InstagramHeartBurst(
+              key: ValueKey<int>(heart.id),
+              onCompleted: () => _removeHeart(heart.id),
+            ),
+          ),
+        // Press and hold above the like rail to play at 2x.
         Positioned(
-          bottom: 0,
-          left: 0,
-          right: 0,
-          height: 520,
-          child: IgnorePointer(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.bottomCenter,
-                  end: Alignment.topCenter,
-                  colors: [
-                    tokens.surface,
-                    tokens.surface.withValues(alpha: 0.8),
-                    Colors.transparent,
-                  ],
-                  stops: const [0.0, 0.45, 1.0],
-                ),
+          top: 92,
+          right: 2,
+          width: 88,
+          height: 170,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () {},
+            child: Listener(
+              behavior: HitTestBehavior.translucent,
+              onPointerDown: (_) => _setSpeedBoost(true),
+              onPointerUp: (_) => _setSpeedBoost(false),
+              onPointerCancel: (_) => _setSpeedBoost(false),
+              child: Stack(
+                children: [
+                  const SizedBox.expand(),
+                  if (_speedBoost)
+                    Positioned(
+                      top: 8,
+                      right: 8,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.86),
+                          borderRadius: BorderRadius.circular(
+                            ReelVaultTokens.radiusFull,
+                          ),
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: ReelVaultTokens.gutterSm,
+                            vertical: ReelVaultTokens.gutterXs,
+                          ),
+                          child: Text(
+                            '2x',
+                            style: ReelVaultTypography.labelMd.copyWith(
+                              color: const Color(0xFF111318),
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
               ),
             ),
           ),
@@ -158,37 +227,51 @@ class _ReelsClipPageState extends ConsumerState<ReelsClipPage> {
     final timeLabel =
         '${clip.folderPath} · ${formatClockLabel(position)} / ${formatClockLabel(duration)}';
 
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(
-            ReelVaultTokens.gutterLg,
-            0,
-            ReelVaultTokens.gutterLg,
-            ReelVaultTokens.gutterMd,
+    return DefaultTextStyle.merge(
+      style: const TextStyle(
+        shadows: [
+          Shadow(color: Color(0xCC000000), blurRadius: 7, offset: Offset(0, 1)),
+        ],
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              ReelVaultTokens.gutterLg,
+              0,
+              ReelVaultTokens.gutterLg,
+              ReelVaultTokens.gutterMd,
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Expanded(
+                  child: _ReelsMetadataStack(clip: clip, timeLabel: timeLabel),
+                ),
+                const SizedBox(width: ReelVaultTokens.gutterLg),
+                _ReelsActionRail(clip: clip),
+              ],
+            ),
           ),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Expanded(
-                child: _ReelsMetadataStack(clip: clip, timeLabel: timeLabel),
-              ),
-              const SizedBox(width: ReelVaultTokens.gutterLg),
-              _ReelsActionRail(clip: clip),
-            ],
+          _ReelsScrubberBar(
+            progress: fraction,
+            onSeek: controller == null
+                ? (_) {}
+                : (value) => _seekTo(duration, value),
           ),
-        ),
-        _ReelsScrubberBar(
-          progress: fraction,
-          onChanged: controller == null
-              ? (_) {}
-              : (value) => _seekTo(controller, duration, value),
-        ),
-      ],
+        ],
+      ),
     );
   }
+}
+
+class _HeartBurstEntry {
+  const _HeartBurstEntry(this.id, this.position);
+
+  final int id;
+  final Offset position;
 }
 
 class _ReelsMetadataStack extends ConsumerWidget {
@@ -210,7 +293,7 @@ class _ReelsMetadataStack extends ConsumerWidget {
           label: 'Open ${clip.folderName} folder profile',
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
-            onTap: () => _openFolderProfile(ref, clip),
+            onTap: () => _openFolderProfile(context, ref, clip),
             child: Row(
               children: [
                 Container(
@@ -422,7 +505,8 @@ class _ReelsActionRail extends ConsumerWidget {
           iconSize: 28,
           iconColor: clip.isLiked ? tokens.error : tokens.onSurface,
           label: 'Like',
-          onTap: () => ref.read(interactionsProvider.notifier).toggleLike(clip.id),
+          onTap: () =>
+              ref.read(interactionsProvider.notifier).toggleLike(clip.id),
         ),
         const SizedBox(height: ReelVaultTokens.gutterMd),
         _RailIconButton(
@@ -433,7 +517,8 @@ class _ReelsActionRail extends ConsumerWidget {
           iconSize: 28,
           iconColor: tokens.onSurface,
           label: 'Save',
-          onTap: () => ref.read(interactionsProvider.notifier).toggleSave(clip.id),
+          onTap: () =>
+              ref.read(interactionsProvider.notifier).toggleSave(clip.id),
         ),
         const SizedBox(height: ReelVaultTokens.gutterMd),
         _RailIconButton(
@@ -444,7 +529,8 @@ class _ReelsActionRail extends ConsumerWidget {
           iconSize: 28,
           iconColor: tokens.onSurface,
           label: clip.isMuted ? 'Muted' : 'Sound',
-          onTap: () => ref.read(interactionsProvider.notifier).toggleMute(clip.id),
+          onTap: () =>
+              ref.read(interactionsProvider.notifier).toggleMute(clip.id),
         ),
         const SizedBox(height: ReelVaultTokens.gutterMd),
         _RailIconButton(
@@ -474,7 +560,7 @@ class _ReelsActionRail extends ConsumerWidget {
           button: true,
           label: 'Open ${clip.folderName} folder profile',
           child: GestureDetector(
-            onTap: () => _openFolderProfile(ref, clip),
+            onTap: () => _openFolderProfile(context, ref, clip),
             child: Container(
               width: 32,
               height: 32,
@@ -486,10 +572,7 @@ class _ReelsActionRail extends ConsumerWidget {
                 borderRadius: BorderRadius.circular(
                   ReelVaultTokens.radiusSm - 2,
                 ),
-                child: MediaThumbnail(
-                  image: clip.folderAvatar,
-                  decodeSize: 96,
-                ),
+                child: MediaThumbnail(image: clip.folderAvatar, decodeSize: 96),
               ),
             ),
           ),
@@ -532,7 +615,12 @@ class _RailIconButton extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: iconSize, color: iconColor),
+            Icon(
+              icon,
+              size: iconSize,
+              color: iconColor,
+              shadows: const [Shadow(color: Color(0xCC000000), blurRadius: 6)],
+            ),
             const SizedBox(height: ReelVaultTokens.gutterXs),
             Text(
               label,
@@ -547,9 +635,12 @@ class _RailIconButton extends StatelessWidget {
   }
 }
 
-void _openFolderProfile(WidgetRef ref, ReelClipItem clip) {
-  ref.read(foldersNotifierProvider.notifier).openFolderByName(clip.folderName);
-  ref.read(appNavTabProvider.notifier).selectTab(AppNavTab.folders);
+void _openFolderProfile(
+  BuildContext context,
+  WidgetRef ref,
+  ReelClipItem clip,
+) {
+  FolderProfileScreen.openByName(context, ref, clip.folderName);
 }
 
 class _LandscapeButton extends StatelessWidget {
@@ -594,27 +685,34 @@ class _LandscapeButton extends StatelessWidget {
 }
 
 class _ReelsScrubberBar extends StatefulWidget {
-  const _ReelsScrubberBar({required this.progress, required this.onChanged});
+  const _ReelsScrubberBar({required this.progress, required this.onSeek});
 
   final double progress;
-  final ValueChanged<double> onChanged;
+  final ValueChanged<double> onSeek;
 
   @override
   State<_ReelsScrubberBar> createState() => _ReelsScrubberBarState();
 }
 
 class _ReelsScrubberBarState extends State<_ReelsScrubberBar> {
-  bool _dragging = false;
+  double? _dragValue;
 
   void _updateFromLocalX(double localX, double width) {
     if (width <= 0) return;
-    widget.onChanged((localX / width).clamp(0.0, 1.0));
+    setState(() => _dragValue = (localX / width).clamp(0.0, 1.0));
+  }
+
+  void _finishDrag() {
+    final value = _dragValue;
+    setState(() => _dragValue = null);
+    if (value != null) widget.onSeek(value);
   }
 
   @override
   Widget build(BuildContext context) {
     final tokens = context.tokens;
-    final clamped = widget.progress.clamp(0.0, 1.0);
+    final dragging = _dragValue != null;
+    final clamped = (_dragValue ?? widget.progress).clamp(0.0, 1.0);
 
     return Semantics(
       slider: true,
@@ -623,21 +721,26 @@ class _ReelsScrubberBarState extends State<_ReelsScrubberBar> {
       child: LayoutBuilder(
         builder: (context, constraints) {
           final width = constraints.maxWidth;
-          final barHeight = _dragging ? 6.0 : 4.0;
+          final barHeight = dragging ? 6.0 : 4.0;
           final thumbLeft = (clamped * width - 6).clamp(0.0, width - 12);
 
           return GestureDetector(
             behavior: HitTestBehavior.opaque,
-            onTapDown: (details) =>
-                _updateFromLocalX(details.localPosition.dx, width),
+            onTapDown: (details) => setState(
+              () => _dragValue = (details.localPosition.dx / width).clamp(
+                0.0,
+                1.0,
+              ),
+            ),
+            onTapUp: (_) => _finishDrag(),
+            onTapCancel: () => setState(() => _dragValue = null),
             onHorizontalDragStart: (details) {
-              setState(() => _dragging = true);
               _updateFromLocalX(details.localPosition.dx, width);
             },
             onHorizontalDragUpdate: (details) =>
                 _updateFromLocalX(details.localPosition.dx, width),
-            onHorizontalDragEnd: (_) => setState(() => _dragging = false),
-            onHorizontalDragCancel: () => setState(() => _dragging = false),
+            onHorizontalDragEnd: (_) => _finishDrag(),
+            onHorizontalDragCancel: () => setState(() => _dragValue = null),
             child: SizedBox(
               height: 20,
               child: Stack(
@@ -659,7 +762,7 @@ class _ReelsScrubberBarState extends State<_ReelsScrubberBar> {
                       ),
                     ),
                   ),
-                  if (_dragging)
+                  if (dragging)
                     Positioned(
                       left: thumbLeft,
                       bottom: -3,

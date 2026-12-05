@@ -144,7 +144,8 @@ class _LandscapeReelViewerState extends ConsumerState<LandscapeReelViewer> {
                       left: 0,
                       right: 0,
                       bottom: 0,
-                      child: controller == null || !controller.value.isInitialized
+                      child:
+                          controller == null || !controller.value.isInitialized
                           ? _LandscapeBottomBar(
                               clip: clip,
                               position: Duration.zero,
@@ -198,13 +199,28 @@ class _LandscapeReelViewerState extends ConsumerState<LandscapeReelViewer> {
             ),
             if (!_controlsVisible)
               Positioned(
-                top: 16,
-                left: 16,
-                child: _PlayerButton(
-                  compact: true,
-                  icon: MaterialSymbols.arrowBack,
-                  semanticLabel: 'Exit landscape',
-                  onTap: () => Navigator.of(context).maybePop(),
+                top: 0,
+                left: 0,
+                right: 0,
+                child: SafeArea(
+                  bottom: false,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      ReelVaultTokens.gutterLg,
+                      ReelVaultTokens.gutterSm,
+                      ReelVaultTokens.gutterLg,
+                      0,
+                    ),
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: _PlayerButton(
+                        compact: true,
+                        icon: MaterialSymbols.arrowBack,
+                        semanticLabel: 'Exit landscape',
+                        onTap: () => Navigator.of(context).maybePop(),
+                      ),
+                    ),
+                  ),
                 ),
               ),
           ],
@@ -318,13 +334,11 @@ class _LandscapeBottomBar extends StatelessWidget {
         ? 0.0
         : (position.inMilliseconds / duration.inMilliseconds).clamp(0.0, 1.0);
 
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.bottomCenter,
-          end: Alignment.topCenter,
-          colors: [tokens.surface.withValues(alpha: 0.92), Colors.transparent],
-        ),
+    return DefaultTextStyle.merge(
+      style: const TextStyle(
+        shadows: [
+          Shadow(color: Color(0xCC000000), blurRadius: 7, offset: Offset(0, 1)),
+        ],
       ),
       child: SafeArea(
         top: false,

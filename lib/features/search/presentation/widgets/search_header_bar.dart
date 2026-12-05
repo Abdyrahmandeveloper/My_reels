@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:my_reels/core/icons/material_symbols.dart';
 import 'package:my_reels/features/search/domain/search_models.dart';
@@ -16,6 +17,7 @@ class _SearchHeaderBarState extends ConsumerState<SearchHeaderBar> {
   late final TextEditingController _controller;
   late final FocusNode _focusNode;
   bool _hasFocus = false;
+  int _handledFocusRequest = 0;
 
   @override
   void initState() {
@@ -24,6 +26,17 @@ class _SearchHeaderBarState extends ConsumerState<SearchHeaderBar> {
       text: ref.read(searchNotifierProvider).query,
     );
     _focusNode = FocusNode()..addListener(_handleFocusChange);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _focusIfRequested();
+    });
+  }
+
+  void _focusIfRequested() {
+    final request = ref.read(searchFocusRequestProvider);
+    if (request == _handledFocusRequest) return;
+    _handledFocusRequest = request;
+    _focusNode.requestFocus();
+    SystemChannels.textInput.invokeMethod<void>('TextInput.show');
   }
 
   void _handleFocusChange() {
@@ -43,6 +56,12 @@ class _SearchHeaderBarState extends ConsumerState<SearchHeaderBar> {
   @override
   Widget build(BuildContext context) {
     final tokens = context.tokens;
+    ref.listen<int>(searchFocusRequestProvider, (previous, next) {
+      if (next <= (previous ?? 0)) return;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _focusIfRequested();
+      });
+    });
     final hasQuery = ref.watch(
       searchNotifierProvider.select((s) => s.query.isNotEmpty),
     );

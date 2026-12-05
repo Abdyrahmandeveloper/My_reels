@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:my_reels/core/icons/material_symbols.dart';
+import 'package:my_reels/core/navigation/app_nav.dart';
+import 'package:my_reels/core/navigation/app_route_observer.dart';
+import 'package:my_reels/features/library/presentation/library_prefs_notifier.dart';
 import 'package:my_reels/features/reels_feed/presentation/reels_feed_notifier.dart';
 import 'package:my_reels/features/reels_feed/presentation/widgets/reels_clip_page.dart';
 import 'package:my_reels/features/reels_feed/presentation/widgets/reels_top_header.dart';
@@ -13,14 +16,48 @@ class ReelsFeedScreen extends ConsumerStatefulWidget {
   ConsumerState<ReelsFeedScreen> createState() => _ReelsFeedScreenState();
 }
 
-class _ReelsFeedScreenState extends ConsumerState<ReelsFeedScreen> {
+class _ReelsFeedScreenState extends ConsumerState<ReelsFeedScreen>
+    with RouteAware {
   final PageController _controller = PageController();
   int _currentIndex = 0;
   String? _handledFocusId;
   String? _feedKey;
+  bool _routeVisible = true;
+  bool _routeSubscribed = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_routeSubscribed) return;
+    final route = ModalRoute.of(context);
+    if (route == null) return;
+    appRouteObserver.subscribe(this, route);
+    _routeSubscribed = true;
+  }
+
+  @override
+  void didPush() {
+    if (mounted) setState(() => _routeVisible = true);
+  }
+
+  @override
+  void didPopNext() {
+    if (mounted) setState(() => _routeVisible = true);
+  }
+
+  @override
+  void didPushNext() {
+    if (mounted) setState(() => _routeVisible = false);
+  }
+
+  @override
+  void didPop() {
+    if (mounted) setState(() => _routeVisible = false);
+  }
 
   @override
   void dispose() {
+    appRouteObserver.unsubscribe(this);
     _controller.dispose();
     super.dispose();
   }
@@ -36,9 +73,13 @@ class _ReelsFeedScreenState extends ConsumerState<ReelsFeedScreen> {
     final tokens = context.tokens;
     final clips = ref.watch(reelsClipsProvider);
     final feed = ref.watch(reelsFeedNotifierProvider);
+    final prefs = ref.watch(libraryPrefsProvider);
+    final tabActive = ref.watch(appNavTabProvider) == AppNavTab.reels;
     final focusedClipId = feed.focusedClipId;
 
-    final feedKey = '${feed.folderId}|${feed.sortMode}|${feed.shuffleSeed}';
+    final folderFilterKey = prefs.feedFolderIds?.join(',') ?? 'all';
+    final feedKey =
+        '${feed.folderId}|${feed.sortMode}|${feed.shuffleSeed}|$folderFilterKey';
     if (_feedKey != feedKey) {
       _feedKey = feedKey;
       _currentIndex = 0;
@@ -72,7 +113,9 @@ class _ReelsFeedScreenState extends ConsumerState<ReelsFeedScreen> {
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   Icon(
-                    inFolder ? MaterialSymbols.folderOff : MaterialSymbols.movie,
+                    inFolder
+                        ? MaterialSymbols.folderOff
+                        : MaterialSymbols.movie,
                     size: 44,
                     color: tokens.onSurfaceVariant,
                   ),
@@ -96,8 +139,9 @@ class _ReelsFeedScreenState extends ConsumerState<ReelsFeedScreen> {
                     const SizedBox(height: ReelVaultTokens.gutterLg),
                     GestureDetector(
                       behavior: HitTestBehavior.opaque,
-                      onTap: () =>
-                          ref.read(reelsFeedNotifierProvider.notifier).showAllVideos(),
+                      onTap: () => ref
+                          .read(reelsFeedNotifierProvider.notifier)
+                          .showAllVideos(),
                       child: Container(
                         padding: const EdgeInsets.symmetric(
                           horizontal: ReelVaultTokens.gutterLg,
@@ -134,11 +178,13 @@ class _ReelsFeedScreenState extends ConsumerState<ReelsFeedScreen> {
         PageView.builder(
           controller: _controller,
           scrollDirection: Axis.vertical,
+          allowImplicitScrolling: true,
+          physics: const PageScrollPhysics(parent: ClampingScrollPhysics()),
           itemCount: clips.length,
           onPageChanged: (index) => setState(() => _currentIndex = index),
           itemBuilder: (context, index) => ReelsClipPage(
             index: index,
-            isActive: index == pageIndex,
+            isActive: tabActive && _routeVisible && index == pageIndex,
           ),
         ),
         const Positioned(top: 0, left: 0, right: 0, child: ReelsTopHeader()),

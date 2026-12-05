@@ -44,8 +44,8 @@ final class FoldersNotifier extends Notifier<FoldersState> {
           name: folder.name,
           statsLabel:
               '${formatClipCount(folderVideos.length)} · ${formatBytes(bytes)}',
-          cover: folder.cover != null &&
-                  !interactions.isHidden(folder.cover!.id)
+          cover:
+              folder.cover != null && !interactions.isHidden(folder.cover!.id)
               ? folder.cover!.thumbnail
               : folderVideos.first.thumbnail,
           clipCount: folderVideos.length,
@@ -90,7 +90,8 @@ final class FoldersNotifier extends Notifier<FoldersState> {
     ];
 
     final sorted = _applySort(folders, _filter);
-    final keepOpen = _openFolderId != null &&
+    final keepOpen =
+        _openFolderId != null &&
         sorted.any((folder) => folder.id == _openFolderId);
 
     return FoldersState(
@@ -165,14 +166,16 @@ final class FoldersNotifier extends Notifier<FoldersState> {
     final normalized = name.trim().toLowerCase();
     String? folderId = switch (normalized) {
       'all' || 'all videos' => 'all',
-      'liked' || 'liked clips' => state.folders
-          .where((folder) => folder.isLikedCollection)
-          .firstOrNull
-          ?.id,
+      'liked' || 'liked clips' =>
+        state.folders
+            .where((folder) => folder.isLikedCollection)
+            .firstOrNull
+            ?.id,
       _ => null,
     };
 
-    folderId = folderId ??
+    folderId =
+        folderId ??
         state.folders
             .where((folder) => folder.name.trim().toLowerCase() == normalized)
             .firstOrNull
@@ -193,5 +196,6 @@ final class FoldersNotifier extends Notifier<FoldersState> {
   }
 }
 
-final foldersNotifierProvider =
-    NotifierProvider<FoldersNotifier, FoldersState>(FoldersNotifier.new);
+final foldersNotifierProvider = NotifierProvider<FoldersNotifier, FoldersState>(
+  FoldersNotifier.new,
+);

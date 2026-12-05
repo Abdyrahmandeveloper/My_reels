@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:my_reels/core/icons/material_symbols.dart';
-import 'package:my_reels/core/navigation/app_nav.dart';
 import 'package:my_reels/core/widgets/my_reels_sheet.dart';
 import 'package:my_reels/core/widgets/pressable_scale.dart';
 import 'package:my_reels/features/folders/domain/folders_models.dart';
+import 'package:my_reels/features/folders/presentation/folder_profile_screen.dart';
 import 'package:my_reels/features/folders/presentation/folders_notifier.dart';
 import 'package:my_reels/features/library/presentation/widgets/media_thumbnail.dart';
 import 'package:my_reels/features/reels_feed/presentation/open_video_as_reel.dart';
@@ -23,15 +23,10 @@ Future<void> showHomeLibrarySheet(
         final folders = sheetRef.watch(
           foldersNotifierProvider.select((s) => s.folders),
         );
-        final selectedFolderId = sheetRef.watch(
-          foldersNotifierProvider.select((s) => s.selectedFolderId),
-        );
         final reelsFolderId = sheetRef.watch(
           reelsFeedNotifierProvider.select((s) => s.folderId),
         );
-        final activeFolderId = forReels
-            ? (reelsFolderId ?? 'all')
-            : (selectedFolderId ?? (folders.isEmpty ? null : folders.first.id));
+        final activeFolderId = forReels ? (reelsFolderId ?? 'all') : null;
 
         return MyReelsSheet(
           children: [
@@ -57,12 +52,10 @@ Future<void> showHomeLibrarySheet(
                     }
                     return;
                   }
-                  sheetRef
-                      .read(foldersNotifierProvider.notifier)
-                      .openFolder(folder.id);
-                  sheetRef
-                      .read(appNavTabProvider.notifier)
-                      .selectTab(AppNavTab.folders);
+                  FolderProfileScreen.open(
+                    Navigator.of(sheetContext, rootNavigator: true).context,
+                    folder,
+                  );
                 },
               ),
           ],

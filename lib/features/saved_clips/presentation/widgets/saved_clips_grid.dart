@@ -76,11 +76,7 @@ class _SavedClipGridTile extends ConsumerWidget {
       label: tile.title,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: () => openVideoAsReel(
-          ref,
-          videoId: tile.id,
-          folderId: 'saved',
-        ),
+        onTap: () => openVideoAsReel(ref, videoId: tile.id, folderId: 'saved'),
         child: ColoredBox(
           color: tokens.surfaceContainer,
           child: Stack(

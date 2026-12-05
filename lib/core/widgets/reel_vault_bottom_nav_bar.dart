@@ -46,16 +46,6 @@ class ReelVaultBottomNavBar extends ConsumerWidget {
                   .selectTab(AppNavTab.search),
             ),
             _NavIconButton(
-              label: 'Folders',
-              icon: selectedTab == AppNavTab.folders
-                  ? MaterialSymbols.folderOpenFilled
-                  : MaterialSymbols.folderOpen,
-              isActive: selectedTab == AppNavTab.folders,
-              onTap: () => ref
-                  .read(appNavTabProvider.notifier)
-                  .selectTab(AppNavTab.folders),
-            ),
-            _NavIconButton(
               label: 'Reels Feed',
               icon: selectedTab == AppNavTab.reels
                   ? MaterialSymbols.movieFilled
@@ -64,6 +54,16 @@ class ReelVaultBottomNavBar extends ConsumerWidget {
               onTap: () => ref
                   .read(appNavTabProvider.notifier)
                   .selectTab(AppNavTab.reels),
+            ),
+            _NavIconButton(
+              label: 'Folders',
+              icon: selectedTab == AppNavTab.folders
+                  ? MaterialSymbols.folderOpenFilled
+                  : MaterialSymbols.folderOpen,
+              isActive: selectedTab == AppNavTab.folders,
+              onTap: () => ref
+                  .read(appNavTabProvider.notifier)
+                  .selectTab(AppNavTab.folders),
             ),
             _NavIconButton(
               label: 'Saved Clips',

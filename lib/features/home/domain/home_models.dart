@@ -91,11 +91,6 @@ class HomeState {
   }
 
   @override
-  int get hashCode => Object.hash(
-    selectedStoryId,
-    sortMode,
-    likedOnly,
-    hideSaved,
-    shuffleSeed,
-  );
+  int get hashCode =>
+      Object.hash(selectedStoryId, sortMode, likedOnly, hideSaved, shuffleSeed);
 }

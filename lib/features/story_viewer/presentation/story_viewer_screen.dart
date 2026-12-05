@@ -202,52 +202,7 @@ class _StoryViewerScreenState extends ConsumerState<StoryViewerScreen>
                       loop: false,
                     )
                   else
-                    MediaThumbnail(
-                      image: clip.image,
-                      decodeSize: 1290,
-                    ),
-                  Positioned(
-                    left: 0,
-                    right: 0,
-                    top: 0,
-                    height: 176,
-                    child: IgnorePointer(
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            begin: Alignment.topCenter,
-                            end: Alignment.bottomCenter,
-                            colors: [
-                              tokens.surface.withValues(alpha: 0.90),
-                              tokens.surface.withValues(alpha: 0.45),
-                              tokens.surface.withValues(alpha: 0),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  Positioned(
-                    left: 0,
-                    right: 0,
-                    bottom: 0,
-                    height: 192,
-                    child: IgnorePointer(
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            begin: Alignment.bottomCenter,
-                            end: Alignment.topCenter,
-                            colors: [
-                              tokens.surface.withValues(alpha: 0.95),
-                              tokens.surface.withValues(alpha: 0.55),
-                              tokens.surface.withValues(alpha: 0),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
+                    MediaThumbnail(image: clip.image, decodeSize: 1290),
                   Positioned.fill(
                     child: SafeArea(
                       child: _StoryTapZones(
@@ -259,37 +214,46 @@ class _StoryViewerScreenState extends ConsumerState<StoryViewerScreen>
                     ),
                   ),
                   SafeArea(
-                    child: Column(
-                      children: [
-                        StoryHeaderBar(
-                          title: set.title,
-                          avatar: set.avatar,
-                          currentIndex: state.clipIndex,
-                          clipCount: set.clips.length,
-                          isPaused: state.isPaused,
-                          isMuted: state.isMuted,
-                          progress: _progress,
-                          onTogglePause: _togglePause,
-                          onToggleMute: _toggleMute,
-                          onClose: _close,
-                        ),
-                        const Spacer(),
-                        StoryFooterBar(
-                          clip: clip,
-                          isLiked: isLiked,
-                          isSaved: isSaved,
-                          onOpenInReels: _openInReels,
-                          onToggleLike: () =>
-                              ref
-                                  .read(interactionsProvider.notifier)
-                                  .toggleLike(clip.id),
-                          onToggleSave: () =>
-                              ref
-                                  .read(interactionsProvider.notifier)
-                                  .toggleSave(clip.id),
-                          onDelete: _deleteClip,
-                        ),
-                      ],
+                    child: DefaultTextStyle.merge(
+                      style: const TextStyle(
+                        shadows: [
+                          Shadow(
+                            color: Color(0xCC000000),
+                            blurRadius: 7,
+                            offset: Offset(0, 1),
+                          ),
+                        ],
+                      ),
+                      child: Column(
+                        children: [
+                          StoryHeaderBar(
+                            title: set.title,
+                            avatar: set.avatar,
+                            currentIndex: state.clipIndex,
+                            clipCount: set.clips.length,
+                            isPaused: state.isPaused,
+                            isMuted: state.isMuted,
+                            progress: _progress,
+                            onTogglePause: _togglePause,
+                            onToggleMute: _toggleMute,
+                            onClose: _close,
+                          ),
+                          const Spacer(),
+                          StoryFooterBar(
+                            clip: clip,
+                            isLiked: isLiked,
+                            isSaved: isSaved,
+                            onOpenInReels: _openInReels,
+                            onToggleLike: () => ref
+                                .read(interactionsProvider.notifier)
+                                .toggleLike(clip.id),
+                            onToggleSave: () => ref
+                                .read(interactionsProvider.notifier)
+                                .toggleSave(clip.id),
+                            onDelete: _deleteClip,
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ],

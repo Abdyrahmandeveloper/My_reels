@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:my_reels/core/icons/material_symbols.dart';
+import 'package:my_reels/core/navigation/app_nav.dart';
+import 'package:my_reels/core/navigation/app_route_observer.dart';
 import 'package:my_reels/features/activity/presentation/activity_screen.dart';
 import 'package:my_reels/features/home/presentation/home_notifier.dart';
 import 'package:my_reels/features/home/presentation/widgets/folder_stories_bar.dart';
@@ -11,13 +13,58 @@ import 'package:my_reels/features/home/presentation/widgets/reel_post_card.dart'
 import 'package:my_reels/features/settings/presentation/settings_screen.dart';
 import 'package:my_reels/theme/reel_vault_tokens.dart';
 
-class HomeScreen extends ConsumerWidget {
+class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends ConsumerState<HomeScreen> with RouteAware {
+  bool _routeVisible = true;
+  bool _routeSubscribed = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_routeSubscribed) return;
+    final route = ModalRoute.of(context);
+    if (route == null) return;
+    appRouteObserver.subscribe(this, route);
+    _routeSubscribed = true;
+  }
+
+  @override
+  void didPush() {
+    if (mounted) setState(() => _routeVisible = true);
+  }
+
+  @override
+  void didPopNext() {
+    if (mounted) setState(() => _routeVisible = true);
+  }
+
+  @override
+  void didPushNext() {
+    if (mounted) setState(() => _routeVisible = false);
+  }
+
+  @override
+  void didPop() {
+    if (mounted) setState(() => _routeVisible = false);
+  }
+
+  @override
+  void dispose() {
+    appRouteObserver.unsubscribe(this);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final tokens = context.tokens;
     final clips = ref.watch(homeClipsProvider);
+    final tabActive = ref.watch(appNavTabProvider) == AppNavTab.home;
 
     return Column(
       children: [
@@ -65,8 +112,10 @@ class HomeScreen extends ConsumerWidget {
               else
                 SliverList.builder(
                   itemCount: clips.length,
-                  itemBuilder: (context, index) =>
-                      ReelPostCard(clip: clips[index]),
+                  itemBuilder: (context, index) => ReelPostCard(
+                    clip: clips[index],
+                    active: tabActive && _routeVisible,
+                  ),
                 ),
             ],
           ),

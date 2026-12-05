@@ -110,6 +110,13 @@ final class InteractionsNotifier extends Notifier<InteractionsState> {
     state = state.copyWith(likedIds: liked, events: events);
   }
 
+  /// Used by the double-tap gesture: double-tapping must always like the
+  /// clip, never unlike it.
+  void setLiked(String videoId, bool liked) {
+    if (state.isLiked(videoId) == liked) return;
+    toggleLike(videoId);
+  }
+
   void toggleSave(String videoId) {
     final saved = {...state.savedIds};
     final events = [...state.events];
@@ -144,9 +151,7 @@ final class InteractionsNotifier extends Notifier<InteractionsState> {
   }
 
   void rename(String videoId, String fileName) {
-    state = state.copyWith(
-      renamed: {...state.renamed, videoId: fileName},
-    );
+    state = state.copyWith(renamed: {...state.renamed, videoId: fileName});
   }
 
   void updateTags(String videoId, List<String> newTags) {

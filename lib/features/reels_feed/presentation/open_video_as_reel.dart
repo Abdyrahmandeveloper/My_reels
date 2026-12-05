@@ -16,20 +16,12 @@ void openVideoAsReel(
 }
 
 /// Same as [openVideoAsReel] for a video object.
-void openGalleryVideo(
-  WidgetRef ref,
-  GalleryVideo video, {
-  String? folderId,
-}) {
+void openGalleryVideo(WidgetRef ref, GalleryVideo video, {String? folderId}) {
   openVideoAsReel(ref, videoId: video.id, folderId: folderId);
 }
 
 /// Opens an album in the Reels feed. Only clips from that album are played.
-void playFolderAsReels(
-  WidgetRef ref,
-  String folderId, {
-  bool shuffle = false,
-}) {
+void playFolderAsReels(WidgetRef ref, String folderId, {bool shuffle = false}) {
   ref
       .read(reelsFeedNotifierProvider.notifier)
       .openFolder(folderId, shuffle: shuffle);

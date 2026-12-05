@@ -1,15 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:my_reels/core/icons/material_symbols.dart';
-import 'package:my_reels/core/navigation/app_nav.dart';
 import 'package:my_reels/core/widgets/pressable_scale.dart';
 import 'package:my_reels/features/folders/domain/folders_models.dart';
-import 'package:my_reels/features/folders/presentation/folders_notifier.dart';
 import 'package:my_reels/features/library/domain/gallery_models.dart';
 import 'package:my_reels/features/library/presentation/interactions_notifier.dart';
 import 'package:my_reels/features/library/presentation/library_notifier.dart';
 import 'package:my_reels/features/library/presentation/widgets/media_thumbnail.dart';
 import 'package:my_reels/features/reels_feed/presentation/open_video_as_reel.dart';
+import 'package:my_reels/features/search/presentation/search_notifier.dart';
 import 'package:my_reels/features/story_viewer/presentation/story_viewer_screen.dart';
 import 'package:my_reels/theme/reel_vault_tokens.dart';
 
@@ -60,12 +59,14 @@ class _FolderProfileViewState extends ConsumerState<FolderProfileView> {
     };
   }
 
-  void _close() {
-    ref.read(foldersNotifierProvider.notifier).closeFolder();
+  void _openReels({bool shuffle = false}) {
+    Navigator.of(context).maybePop();
+    playFolderAsReels(ref, _scopeId, shuffle: shuffle);
   }
 
-  void _openReels({bool shuffle = false}) {
-    playFolderAsReels(ref, _scopeId, shuffle: shuffle);
+  void _openSearch() {
+    Navigator.of(context).maybePop();
+    openSearch(ref);
   }
 
   void _openStory() {
@@ -74,8 +75,8 @@ class _FolderProfileViewState extends ConsumerState<FolderProfileView> {
 
   void _cycleSort() {
     setState(() {
-      _sortMode = _FolderSortMode.values[
-          (_sortMode.index + 1) % _FolderSortMode.values.length];
+      _sortMode = _FolderSortMode
+          .values[(_sortMode.index + 1) % _FolderSortMode.values.length];
       if (_sortMode == _FolderSortMode.shuffle) {
         _shuffleSeed = DateTime.now().microsecondsSinceEpoch;
       }
@@ -110,213 +111,214 @@ class _FolderProfileViewState extends ConsumerState<FolderProfileView> {
       children: [
         _ProfileHeader(
           title: folder.name,
-          onBack: _close,
-          onSearch: () {
-            _close();
-            ref.read(appNavTabProvider.notifier).selectTab(AppNavTab.search);
-          },
-          onMore: _openStory,
+          onBack: () => Navigator.of(context).maybePop(),
+          onSearch: _openSearch,
         ),
         Expanded(
-          child: ListView(
-            padding: const EdgeInsets.only(bottom: ReelVaultTokens.gutterSm),
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  ReelVaultTokens.gutterLg,
-                  ReelVaultTokens.gutterSm,
-                  ReelVaultTokens.gutterLg,
-                  ReelVaultTokens.gutterLg,
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
+          child: CustomScrollView(
+            slivers: [
+              SliverList(
+                delegate: SliverChildListDelegate([
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      ReelVaultTokens.gutterLg,
+                      ReelVaultTokens.gutterSm,
+                      ReelVaultTokens.gutterLg,
+                      ReelVaultTokens.gutterLg,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Semantics(
-                          button: true,
-                          label: 'Open ${folder.name} story',
-                          child: GestureDetector(
-                            behavior: HitTestBehavior.opaque,
-                            onTap: _openStory,
-                            child: Container(
-                              width: 80,
-                              height: 80,
-                              padding: const EdgeInsets.all(
-                                ReelVaultTokens.gutterXs,
-                              ),
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                color: tokens.surface,
-                                border: Border.all(
-                                  color: tokens.accent,
-                                  width: 2,
-                                ),
-                              ),
-                              child: ClipOval(
-                                child: MediaThumbnail(
-                                  image: folder.cover,
-                                  decodeSize: 240,
+                        Row(
+                          children: [
+                            Semantics(
+                              button: true,
+                              label: 'Open ${folder.name} story',
+                              child: GestureDetector(
+                                behavior: HitTestBehavior.opaque,
+                                onTap: _openStory,
+                                child: Container(
+                                  width: 80,
+                                  height: 80,
+                                  padding: const EdgeInsets.all(
+                                    ReelVaultTokens.gutterXs,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    color: tokens.surface,
+                                    border: Border.all(
+                                      color: tokens.accent,
+                                      width: 2,
+                                    ),
+                                  ),
+                                  child: ClipOval(
+                                    child: MediaThumbnail(
+                                      image: folder.cover,
+                                      decodeSize: 240,
+                                    ),
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
-                        ),
-                        const SizedBox(width: ReelVaultTokens.gutterLg),
-                        Expanded(
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: _ProfileStat(
-                                  value: formatCount(videos.length),
-                                  label: 'Clips',
-                                ),
+                            const SizedBox(width: ReelVaultTokens.gutterLg),
+                            Expanded(
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: _ProfileStat(
+                                      value: formatCount(videos.length),
+                                      label: 'Clips',
+                                    ),
+                                  ),
+                                  Expanded(
+                                    child: _ProfileStat(
+                                      value: formatBytes(bytes),
+                                      label: 'Storage',
+                                    ),
+                                  ),
+                                  Expanded(
+                                    child: _ProfileStat(
+                                      value: formatDuration(duration),
+                                      label: 'Duration',
+                                    ),
+                                  ),
+                                ],
                               ),
-                              Expanded(
-                                child: _ProfileStat(
-                                  value: formatBytes(bytes),
-                                  label: 'Storage',
-                                ),
-                              ),
-                              Expanded(
-                                child: _ProfileStat(
-                                  value: formatDuration(duration),
-                                  label: 'Duration',
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: ReelVaultTokens.gutterMd),
-                    Text(folder.name, style: ReelVaultTypography.titleMd),
-                    const SizedBox(height: ReelVaultTokens.gutterXs),
-                    Text(
-                      folder.path,
-                      style: ReelVaultTypography.monoSm.copyWith(
-                        color: tokens.accent,
-                      ),
-                    ),
-                    Text(
-                      'Local device videos · Updated ${relativeDateLabel(folder.updatedAt)}',
-                      style: ReelVaultTypography.bodyMd.copyWith(
-                        color: tokens.onSurfaceVariant,
-                      ),
-                    ),
-                    const SizedBox(height: ReelVaultTokens.gutterMd),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: _ProfileActionButton(
-                            label: 'Play Reels',
-                            icon: MaterialSymbols.playArrow,
-                            background: tokens.accent,
-                            foreground: tokens.onAccent,
-                            onTap: () => _openReels(),
-                          ),
-                        ),
-                        const SizedBox(width: ReelVaultTokens.gutterSm),
-                        Expanded(
-                          child: _ProfileActionButton(
-                            label: 'Shuffle',
-                            icon: MaterialSymbols.shuffle,
-                            background: tokens.surfaceContainerHigh,
-                            foreground: tokens.onSurface,
-                            borderColor: tokens.outlineVariant.withValues(
-                              alpha: 0.5,
                             ),
-                            onTap: () => _openReels(shuffle: true),
+                          ],
+                        ),
+                        const SizedBox(height: ReelVaultTokens.gutterMd),
+                        Text(folder.name, style: ReelVaultTypography.titleMd),
+                        const SizedBox(height: ReelVaultTokens.gutterXs),
+                        Text(
+                          folder.path,
+                          style: ReelVaultTypography.monoSm.copyWith(
+                            color: tokens.accent,
                           ),
                         ),
-                        const SizedBox(width: ReelVaultTokens.gutterSm),
-                        PressableScale(
-                          onTap: _cycleSort,
-                          semanticLabel: 'Sort folder clips',
-                          child: Container(
-                            width: 40,
-                            height: 40,
-                            decoration: BoxDecoration(
-                              color: tokens.surfaceContainerHigh,
-                              borderRadius: BorderRadius.circular(
-                                ReelVaultTokens.radiusLg,
+                        Text(
+                          'Local device videos · Updated ${relativeDateLabel(folder.updatedAt)}',
+                          style: ReelVaultTypography.bodyMd.copyWith(
+                            color: tokens.onSurfaceVariant,
+                          ),
+                        ),
+                        const SizedBox(height: ReelVaultTokens.gutterMd),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: _ProfileActionButton(
+                                label: 'Play Reels',
+                                icon: MaterialSymbols.playArrow,
+                                background: tokens.accent,
+                                foreground: tokens.onAccent,
+                                onTap: () => _openReels(),
                               ),
-                              border: Border.all(
-                                color: tokens.outlineVariant.withValues(
+                            ),
+                            const SizedBox(width: ReelVaultTokens.gutterSm),
+                            Expanded(
+                              child: _ProfileActionButton(
+                                label: 'Shuffle',
+                                icon: MaterialSymbols.shuffle,
+                                background: tokens.surfaceContainerHigh,
+                                foreground: tokens.onSurface,
+                                borderColor: tokens.outlineVariant.withValues(
                                   alpha: 0.5,
                                 ),
+                                onTap: () => _openReels(shuffle: true),
                               ),
                             ),
-                            child: Icon(
-                              _sortMode == _FolderSortMode.shuffle
-                                  ? MaterialSymbols.shuffle
-                                  : MaterialSymbols.tune,
-                              size: 20,
-                              color: tokens.onSurface,
+                            const SizedBox(width: ReelVaultTokens.gutterSm),
+                            PressableScale(
+                              onTap: _cycleSort,
+                              semanticLabel: 'Sort folder clips',
+                              child: Container(
+                                width: 40,
+                                height: 40,
+                                decoration: BoxDecoration(
+                                  color: tokens.surfaceContainerHigh,
+                                  borderRadius: BorderRadius.circular(
+                                    ReelVaultTokens.radiusLg,
+                                  ),
+                                  border: Border.all(
+                                    color: tokens.outlineVariant.withValues(
+                                      alpha: 0.5,
+                                    ),
+                                  ),
+                                ),
+                                child: Icon(
+                                  _sortMode == _FolderSortMode.shuffle
+                                      ? MaterialSymbols.shuffle
+                                      : MaterialSymbols.tune,
+                                  size: 20,
+                                  color: tokens.onSurface,
+                                ),
+                              ),
                             ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      border: Border(
+                        top: BorderSide(
+                          color: tokens.outlineVariant.withValues(alpha: 0.4),
+                        ),
+                        bottom: BorderSide(
+                          color: tokens.outlineVariant.withValues(alpha: 0.4),
+                        ),
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: _ProfileTab(
+                            icon: MaterialSymbols.movie,
+                            selected: !_savedOnly,
+                            semanticLabel: 'All folder clips',
+                            onTap: () => setState(() => _savedOnly = false),
+                          ),
+                        ),
+                        Expanded(
+                          child: _ProfileTab(
+                            icon: MaterialSymbols.bookmark,
+                            selected: _savedOnly,
+                            semanticLabel: 'Bookmarked clips in folder',
+                            onTap: () => setState(() => _savedOnly = true),
                           ),
                         ),
                       ],
                     ),
-                  ],
-                ),
-              ),
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  border: Border(
-                    top: BorderSide(
-                      color: tokens.outlineVariant.withValues(alpha: 0.4),
-                    ),
-                    bottom: BorderSide(
-                      color: tokens.outlineVariant.withValues(alpha: 0.4),
-                    ),
                   ),
-                ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: _ProfileTab(
-                        icon: MaterialSymbols.movie,
-                        selected: !_savedOnly,
-                        semanticLabel: 'All folder clips',
-                        onTap: () => setState(() => _savedOnly = false),
-                      ),
-                    ),
-                    Expanded(
-                      child: _ProfileTab(
-                        icon: MaterialSymbols.bookmark,
-                        selected: _savedOnly,
-                        semanticLabel: 'Bookmarked clips in folder',
-                        onTap: () => setState(() => _savedOnly = true),
-                      ),
-                    ),
-                  ],
-                ),
+                ]),
               ),
               if (videos.isEmpty)
-                Padding(
-                  padding: const EdgeInsets.all(ReelVaultTokens.section),
-                  child: Center(
-                    child: Text(
-                      _savedOnly
-                          ? 'No saved clips in this folder yet.'
-                          : 'This folder has no videos.',
-                      style: ReelVaultTypography.bodyMd.copyWith(
-                        color: tokens.onSurfaceVariant,
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.all(ReelVaultTokens.section),
+                    child: Center(
+                      child: Text(
+                        _savedOnly
+                            ? 'No saved clips in this folder yet.'
+                            : 'This folder has no videos.',
+                        style: ReelVaultTypography.bodyMd.copyWith(
+                          color: tokens.onSurfaceVariant,
+                        ),
+                        textAlign: TextAlign.center,
                       ),
-                      textAlign: TextAlign.center,
                     ),
                   ),
                 )
               else
-                Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: ReelVaultTokens.gutterXs,
+                SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(
+                    ReelVaultTokens.gutterXs,
+                    ReelVaultTokens.gutterXs,
+                    ReelVaultTokens.gutterXs,
+                    ReelVaultTokens.gutterSm,
                   ),
-                  child: GridView.builder(
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    padding: const EdgeInsets.only(top: ReelVaultTokens.gutterXs),
+                  sliver: SliverGrid.builder(
                     itemCount: videos.length,
                     gridDelegate:
                         const SliverGridDelegateWithFixedCrossAxisCount(
@@ -329,11 +331,14 @@ class _FolderProfileViewState extends ConsumerState<FolderProfileView> {
                       final video = videos[index];
                       return _ProfileClipTile(
                         video: video,
-                        onTap: () => openVideoAsReel(
-                          ref,
-                          videoId: video.id,
-                          folderId: _scopeId,
-                        ),
+                        onTap: () {
+                          Navigator.of(context).maybePop();
+                          openVideoAsReel(
+                            ref,
+                            videoId: video.id,
+                            folderId: _scopeId,
+                          );
+                        },
                       );
                     },
                   ),
@@ -351,13 +356,11 @@ class _ProfileHeader extends StatelessWidget {
     required this.title,
     required this.onBack,
     required this.onSearch,
-    required this.onMore,
   });
 
   final String title;
   final VoidCallback onBack;
   final VoidCallback onSearch;
-  final VoidCallback onMore;
 
   @override
   Widget build(BuildContext context) {
@@ -407,16 +410,6 @@ class _ProfileHeader extends StatelessWidget {
             semanticLabel: 'Search in $title folder',
             child: Icon(
               MaterialSymbols.search,
-              size: 24,
-              color: tokens.onSurface,
-            ),
-          ),
-          const SizedBox(width: ReelVaultTokens.gutterLg),
-          PressableScale(
-            onTap: onMore,
-            semanticLabel: 'Folder options',
-            child: Icon(
-              MaterialSymbols.moreVert,
               size: 24,
               color: tokens.onSurface,
             ),
@@ -577,10 +570,7 @@ class _ProfileClipTile extends StatelessWidget {
           children: [
             ColoredBox(
               color: tokens.surfaceContainer,
-              child: MediaThumbnail(
-                image: video.thumbnail,
-                decodeSize: 320,
-              ),
+              child: MediaThumbnail(image: video.thumbnail, decodeSize: 320),
             ),
             Positioned(
               left: 0,

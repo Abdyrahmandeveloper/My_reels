@@ -65,6 +65,7 @@ final homeClipsProvider = Provider<List<ReelClipItem>>((ref) {
     for (final video in library.videos)
       if (!interactions.isHidden(video.id) &&
           video.folderIds.any(prefs.isVisible) &&
+          video.folderIds.any(prefs.isInFeed) &&
           (!home.likedOnly || interactions.isLiked(video.id)) &&
           (!home.hideSaved || !interactions.isSaved(video.id)))
         video,
@@ -86,7 +87,8 @@ final homeClipsProvider = Provider<List<ReelClipItem>>((ref) {
 final homeStoriesProvider = Provider<List<FolderStory>>((ref) {
   final library = ref.watch(libraryProvider.select((s) => s.library));
   if (library == null) return const [];
-  final hidden = ref.watch(libraryPrefsProvider).hiddenFolderIds;
+  final prefs = ref.watch(libraryPrefsProvider);
+  final hidden = prefs.hiddenFolderIds;
   final interactions = ref.watch(interactionsProvider);
 
   final stories = <FolderStory>[];
@@ -94,7 +96,9 @@ final homeStoriesProvider = Provider<List<FolderStory>>((ref) {
       .where(
         (video) =>
             !interactions.isHidden(video.id) &&
-            video.folderIds.any((id) => !hidden.contains(id)),
+            video.folderIds.any(
+              (id) => !hidden.contains(id) && prefs.isInFeed(id),
+            ),
       )
       .length;
   if (allVisible > 0) {
@@ -113,6 +117,7 @@ final homeStoriesProvider = Provider<List<FolderStory>>((ref) {
   for (final folder in library.folders) {
     if (folder.isAll || folder.isLiked) continue;
     if (hidden.contains(folder.id)) continue;
+    if (!prefs.isInFeed(folder.id)) continue;
     final folderVideos = library
         .videosIn(folder.id, likedIds: interactions.likedIds)
         .where((video) => !interactions.isHidden(video.id))
@@ -122,9 +127,7 @@ final homeStoriesProvider = Provider<List<FolderStory>>((ref) {
       FolderStory(
         id: folder.id,
         label: folder.name,
-        ringTone: index.isEven
-            ? StoryRingTone.primary
-            : StoryRingTone.subtle,
+        ringTone: index.isEven ? StoryRingTone.primary : StoryRingTone.subtle,
         cover: folderVideos.first.thumbnail,
         clipCount: folderVideos.length.clamp(0, storyClipLimit),
       ),

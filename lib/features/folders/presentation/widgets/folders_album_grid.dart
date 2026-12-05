@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:my_reels/core/icons/material_symbols.dart';
 import 'package:my_reels/features/folders/domain/folders_models.dart';
+import 'package:my_reels/features/folders/presentation/folder_profile_screen.dart';
 import 'package:my_reels/features/folders/presentation/folders_notifier.dart';
 import 'package:my_reels/features/library/presentation/widgets/media_thumbnail.dart';
 import 'package:my_reels/features/reels_feed/presentation/reels_feed_notifier.dart';
@@ -14,9 +15,7 @@ class FoldersAlbumGrid extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final folders = ref.watch(
-      foldersNotifierProvider.select((s) => s.folders),
-    );
+    final folders = ref.watch(foldersNotifierProvider.select((s) => s.folders));
 
     if (folders.isEmpty) {
       return Padding(
@@ -74,9 +73,7 @@ class _FolderAlbumCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tokens = context.tokens;
-    final folders = ref.watch(
-      foldersNotifierProvider.select((s) => s.folders),
-    );
+    final folders = ref.watch(foldersNotifierProvider.select((s) => s.folders));
     if (folders.isEmpty) return const SizedBox.shrink();
     final folder = folders[index < folders.length ? index : folders.length - 1];
     final activeFolderId = ref.watch(
@@ -89,8 +86,7 @@ class _FolderAlbumCard extends ConsumerWidget {
       label: '${folder.name} folder',
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: () =>
-            ref.read(foldersNotifierProvider.notifier).openFolder(folder.id),
+        onTap: () => FolderProfileScreen.open(context, folder),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,

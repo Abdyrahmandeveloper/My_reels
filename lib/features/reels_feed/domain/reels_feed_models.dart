@@ -115,7 +115,9 @@ class ReelsFeedState {
   }) {
     return ReelsFeedState(
       sortMode: sortMode ?? this.sortMode,
-      folderId: identical(folderId, _unset) ? this.folderId : folderId as String?,
+      folderId: identical(folderId, _unset)
+          ? this.folderId
+          : folderId as String?,
       shuffleSeed: shuffleSeed ?? this.shuffleSeed,
       focusedClipId: identical(focusedClipId, _unset)
           ? this.focusedClipId
@@ -136,5 +138,6 @@ class ReelsFeedState {
   }
 
   @override
-  int get hashCode => Object.hash(sortMode, folderId, shuffleSeed, focusedClipId);
+  int get hashCode =>
+      Object.hash(sortMode, folderId, shuffleSeed, focusedClipId);
 }

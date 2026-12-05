@@ -3,11 +3,16 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:my_reels/core/icons/material_symbols.dart';
-import 'package:my_reels/core/navigation/app_nav.dart';
+import 'package:my_reels/core/widgets/my_reels_sheet.dart';
+import 'package:my_reels/core/widgets/my_reels_switch.dart';
 import 'package:my_reels/features/home/presentation/widgets/home_library_sheet.dart';
 import 'package:my_reels/features/library/domain/gallery_models.dart';
+import 'package:my_reels/features/library/presentation/library_notifier.dart';
+import 'package:my_reels/features/library/presentation/library_prefs_notifier.dart';
+import 'package:my_reels/features/library/presentation/widgets/media_thumbnail.dart';
 import 'package:my_reels/features/reels_feed/domain/reels_feed_models.dart';
 import 'package:my_reels/features/reels_feed/presentation/reels_feed_notifier.dart';
+import 'package:my_reels/features/search/presentation/search_notifier.dart';
 import 'package:my_reels/theme/reel_vault_tokens.dart';
 
 class ReelsTopHeader extends ConsumerWidget {
@@ -19,96 +24,102 @@ class ReelsTopHeader extends ConsumerWidget {
     final activeFolderTitle = ref.watch(reelsScopeTitleProvider);
     final clipCount = ref.watch(reelsScopeCountProvider);
 
-    return Padding(
-      padding: const EdgeInsets.only(top: ReelVaultTokens.gutterXl),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: ReelVaultTokens.gutterLg,
-            ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Flexible(
-                  child: Semantics(
-                    button: true,
-                    label: '$activeFolderTitle folder switcher',
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: () =>
-                          showHomeLibrarySheet(context, ref, forReels: true),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Flexible(
-                            child: Text(
-                              activeFolderTitle,
-                              style: ReelVaultTypography.headlineMd,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                          const SizedBox(width: ReelVaultTokens.gutterXs),
-                          Text(
-                            formatCount(clipCount),
-                            style: ReelVaultTypography.monoSm.copyWith(
-                              color: tokens.onSurfaceVariant,
-                            ),
-                          ),
-                          const SizedBox(width: ReelVaultTokens.gutterXs),
-                          Icon(
-                            MaterialSymbols.keyboardArrowDown,
-                            size: 24,
-                            color: tokens.onSurface,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Semantics(
+    return DefaultTextStyle.merge(
+      style: const TextStyle(
+        shadows: [
+          Shadow(color: Color(0xCC000000), blurRadius: 7, offset: Offset(0, 1)),
+        ],
+      ),
+      child: Padding(
+        padding: const EdgeInsets.only(top: ReelVaultTokens.gutterXl),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: ReelVaultTokens.gutterLg,
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Flexible(
+                    child: Semantics(
                       button: true,
-                      label: 'Search local videos',
-                      child: GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onTap: () => ref
-                            .read(appNavTabProvider.notifier)
-                            .selectTab(AppNavTab.search),
-                        child: Icon(
-                          MaterialSymbols.search,
-                          size: 26,
-                          color: tokens.onSurface,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: ReelVaultTokens.gutterLg),
-                    Semantics(
-                      button: true,
-                      label: 'Reshuffle feed',
+                      label: '$activeFolderTitle folder switcher',
                       child: GestureDetector(
                         behavior: HitTestBehavior.opaque,
                         onTap: () =>
-                            ref.read(reelsFeedNotifierProvider.notifier).reshuffle(),
-                        child: Icon(
-                          MaterialSymbols.shuffle,
-                          size: 26,
-                          color: tokens.onSurface,
+                            showHomeLibrarySheet(context, ref, forReels: true),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Flexible(
+                              child: Text(
+                                activeFolderTitle,
+                                style: ReelVaultTypography.headlineMd,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                            const SizedBox(width: ReelVaultTokens.gutterXs),
+                            Text(
+                              formatCount(clipCount),
+                              style: ReelVaultTypography.monoSm.copyWith(
+                                color: tokens.onSurfaceVariant,
+                              ),
+                            ),
+                            const SizedBox(width: ReelVaultTokens.gutterXs),
+                            Icon(
+                              MaterialSymbols.keyboardArrowDown,
+                              size: 24,
+                              color: tokens.onSurface,
+                            ),
+                          ],
                         ),
                       ),
                     ),
-                  ],
-                ),
-              ],
+                  ),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Semantics(
+                        button: true,
+                        label: 'Search local videos',
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: () => openSearch(ref),
+                          child: Icon(
+                            MaterialSymbols.search,
+                            size: 26,
+                            color: tokens.onSurface,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: ReelVaultTokens.gutterLg),
+                      Semantics(
+                        button: true,
+                        label: 'Reshuffle feed',
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: () => ref
+                              .read(reelsFeedNotifierProvider.notifier)
+                              .reshuffle(),
+                          child: Icon(
+                            MaterialSymbols.shuffle,
+                            size: 26,
+                            color: tokens.onSurface,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
-          ),
-          const SizedBox(height: ReelVaultTokens.gutterMd),
-          const _ReelsSortPills(),
-        ],
+            const SizedBox(height: ReelVaultTokens.gutterMd),
+            const _ReelsSortPills(),
+          ],
+        ),
       ),
     );
   }
@@ -125,25 +136,249 @@ class _ReelsSortPills extends ConsumerWidget {
 
     return SizedBox(
       height: 28,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
+      child: Row(
+        children: [
+          const SizedBox(width: ReelVaultTokens.gutterLg),
+          _FeedFoldersChip(onTap: () => showFeedFoldersSheet(context, ref)),
+          const SizedBox(width: ReelVaultTokens.gutterSm),
+          Expanded(
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              itemCount: ReelsSortMode.values.length,
+              separatorBuilder: (_, _) =>
+                  const SizedBox(width: ReelVaultTokens.gutterSm),
+              itemBuilder: (context, index) {
+                final mode = ReelsSortMode.values[index];
+                final isSelected = mode == selectedMode;
+                return _ReelsSortPillChip(
+                  mode: mode,
+                  isSelected: isSelected,
+                  onTap: () => ref
+                      .read(reelsFeedNotifierProvider.notifier)
+                      .selectSortMode(mode),
+                );
+              },
+            ),
+          ),
+          const SizedBox(width: ReelVaultTokens.gutterLg),
+        ],
+      ),
+    );
+  }
+}
+
+class _FeedFoldersChip extends ConsumerWidget {
+  const _FeedFoldersChip({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final tokens = context.tokens;
+    final prefs = ref.watch(libraryPrefsProvider);
+    final selected = prefs.feedFolderIds;
+    final label = selected == null
+        ? 'All folders'
+        : selected.isEmpty
+        ? 'No folders'
+        : '${selected.length} ${selected.length == 1 ? 'folder' : 'folders'}';
+    final active = selected != null;
+
+    return Semantics(
+      button: true,
+      label: 'Choose folders for the feed',
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(
+            horizontal: ReelVaultTokens.gutterMd,
+            vertical: ReelVaultTokens.gutterXs,
+          ),
+          decoration: BoxDecoration(
+            color: active ? tokens.accent : tokens.surfaceContainerHigh,
+            borderRadius: BorderRadius.circular(ReelVaultTokens.radiusFull),
+            border: active
+                ? null
+                : Border.all(
+                    color: tokens.outlineVariant.withValues(alpha: 0.5),
+                  ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                MaterialSymbols.folderOpen,
+                size: 15,
+                color: active ? tokens.onAccent : tokens.onSurface,
+              ),
+              const SizedBox(width: ReelVaultTokens.gutterXs),
+              Text(
+                label,
+                style: ReelVaultTypography.labelMd.copyWith(
+                  color: active ? tokens.onAccent : tokens.onSurface,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+Future<void> showFeedFoldersSheet(BuildContext context, WidgetRef ref) {
+  return showMyReelsSheet<void>(
+    context,
+    builder: (sheetContext) => Consumer(
+      builder: (context, sheetRef, _) {
+        final tokens = context.tokens;
+        final library = sheetRef.watch(libraryProvider).library;
+        final prefs = sheetRef.watch(libraryPrefsProvider);
+        final folders =
+            library?.folders
+                .where((folder) => !folder.isAll && !folder.isLiked)
+                .toList() ??
+            const <GalleryFolder>[];
+
+        void toggleFolder(String folderId) {
+          sheetRef
+              .read(libraryPrefsProvider.notifier)
+              .toggleFeedFolder(folderId);
+          final nextPrefs = sheetRef.read(libraryPrefsProvider);
+          final scope = sheetRef.read(reelsFeedNotifierProvider).folderId;
+          if (scope != null &&
+              scope != 'all' &&
+              scope != 'liked' &&
+              scope != 'saved' &&
+              !nextPrefs.isInFeed(scope)) {
+            sheetRef.read(reelsFeedNotifierProvider.notifier).showAllVideos();
+          }
+        }
+
+        return MyReelsSheet(
+          children: [
+            const MyReelsSheetGrabber(),
+            MyReelsSheetHeader(
+              title: 'Feed folders',
+              subtitle: 'Only clips from the folders you pick will play',
+              onClose: () => Navigator.of(sheetContext).maybePop(),
+            ),
+            _FeedFolderRow(
+              title: 'All folders',
+              subtitle: 'Use every visible folder',
+              selected: prefs.feedFolderIds == null,
+              onTap: () => sheetRef
+                  .read(libraryPrefsProvider.notifier)
+                  .showAllFeedFolders(),
+            ),
+            for (final folder in folders)
+              _FeedFolderRow(
+                title: folder.name,
+                subtitle: formatClipCount(folder.videoCount),
+                cover: folder.cover?.thumbnail,
+                selected: prefs.isInFeed(folder.id),
+                onTap: () => toggleFolder(folder.id),
+              ),
+            if (folders.isEmpty)
+              Padding(
+                padding: const EdgeInsets.all(ReelVaultTokens.gutterLg),
+                child: Text(
+                  'No device folders found yet.',
+                  style: ReelVaultTypography.bodyMd.copyWith(
+                    color: tokens.onSurfaceVariant,
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
+    ),
+  );
+}
+
+class _FeedFolderRow extends StatelessWidget {
+  const _FeedFolderRow({
+    required this.title,
+    required this.subtitle,
+    required this.selected,
+    required this.onTap,
+    this.cover,
+  });
+
+  final String title;
+  final String subtitle;
+  final bool selected;
+  final VoidCallback onTap;
+  final MediaImage? cover;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.tokens;
+    final cover = this.cover;
+
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: Padding(
         padding: const EdgeInsets.symmetric(
           horizontal: ReelVaultTokens.gutterLg,
+          vertical: ReelVaultTokens.gutterSm,
         ),
-        itemCount: ReelsSortMode.values.length,
-        separatorBuilder: (_, _) =>
-            const SizedBox(width: ReelVaultTokens.gutterSm),
-        itemBuilder: (context, index) {
-          final mode = ReelsSortMode.values[index];
-          final isSelected = mode == selectedMode;
-          return _ReelsSortPillChip(
-            mode: mode,
-            isSelected: isSelected,
-            onTap: () => ref
-                .read(reelsFeedNotifierProvider.notifier)
-                .selectSortMode(mode),
-          );
-        },
+        child: Row(
+          children: [
+            if (cover != null)
+              ClipRRect(
+                borderRadius: BorderRadius.circular(ReelVaultTokens.radiusMd),
+                child: MediaThumbnail(
+                  image: cover,
+                  width: 40,
+                  height: 40,
+                  decodeSize: 120,
+                ),
+              )
+            else
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: tokens.surfaceContainerHigh,
+                  borderRadius: BorderRadius.circular(ReelVaultTokens.radiusMd),
+                ),
+                child: Icon(
+                  MaterialSymbols.videoLibrary,
+                  size: 20,
+                  color: tokens.accent,
+                ),
+              ),
+            const SizedBox(width: ReelVaultTokens.gutterMd),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    title,
+                    style: ReelVaultTypography.titleMd,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  Text(
+                    subtitle,
+                    style: ReelVaultTypography.monoSm.copyWith(
+                      color: tokens.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            MyReelsSwitch(
+              value: selected,
+              semanticLabel: 'Include $title in feed',
+              onChanged: (_) => onTap(),
+            ),
+          ],
+        ),
       ),
     );
   }

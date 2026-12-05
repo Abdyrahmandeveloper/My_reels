@@ -48,7 +48,8 @@ class _VisibleFoldersScreenState extends ConsumerState<VisibleFoldersScreen> {
     final tokens = context.tokens;
     final library = ref.watch(libraryProvider.select((s) => s.library));
     final prefs = ref.watch(libraryPrefsProvider);
-    final folders = library?.folders
+    final folders =
+        library?.folders
             .where((folder) => !folder.isAll && !folder.isLiked)
             .toList() ??
         const <GalleryFolder>[];

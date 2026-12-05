@@ -122,13 +122,11 @@ final class StoryViewerNotifier extends Notifier<StoryViewerState> {
       final set = buildSet(
         id: folder.id,
         title: folder.name,
-        avatar: folder.cover?.thumbnail ??
+        avatar:
+            folder.cover?.thumbnail ??
             (library.videosIn(folder.id).firstOrNull?.thumbnail ??
                 library.videos.first.thumbnail),
-        videos: library.videosIn(
-          folder.id,
-          likedIds: interactions.likedIds,
-        ),
+        videos: library.videosIn(folder.id, likedIds: interactions.likedIds),
       );
       if (set != null) sets.add(set);
     }

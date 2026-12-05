@@ -215,15 +215,10 @@ class GalleryLibrary {
   final DateTime scannedAt;
   final bool isDemo;
 
-  int get totalBytes => videos.fold(
-    0,
-    (sum, video) => sum + video.sizeBytes,
-  );
+  int get totalBytes => videos.fold(0, (sum, video) => sum + video.sizeBytes);
 
-  Duration get totalDuration => videos.fold(
-    Duration.zero,
-    (sum, video) => sum + video.duration,
-  );
+  Duration get totalDuration =>
+      videos.fold(Duration.zero, (sum, video) => sum + video.duration);
 
   GalleryFolder? folderById(String id) {
     for (final folder in folders) {
@@ -267,7 +262,9 @@ class GalleryLibrary {
 
   GalleryFolder? folderOfVideo(GalleryVideo video) {
     for (final folder in folders) {
-      if (!folder.isAll && !folder.isLiked && folder.id == video.folderIds.firstOrNull) {
+      if (!folder.isAll &&
+          !folder.isLiked &&
+          folder.id == video.folderIds.firstOrNull) {
         return folder;
       }
     }
@@ -285,8 +282,12 @@ class GalleryLibrary {
   }
 
   @override
-  int get hashCode =>
-      Object.hash(scannedAt, isDemo, Object.hashAll(folders), Object.hashAll(videos));
+  int get hashCode => Object.hash(
+    scannedAt,
+    isDemo,
+    Object.hashAll(folders),
+    Object.hashAll(videos),
+  );
 }
 
 enum GalleryScanStage { permission, folders, videos, finalizing, done }
@@ -447,8 +448,5 @@ String relativeDateLabel(DateTime date, {DateTime? now}) {
 }
 
 String folderSlug(String value) {
-  return value
-      .toLowerCase()
-      .replaceAll(RegExp(r'[^a-z0-9]+'), '')
-      .trim();
+  return value.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '').trim();
 }

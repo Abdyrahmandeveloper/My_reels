@@ -5,6 +5,7 @@ import 'package:my_reels/app_shell.dart';
 import 'package:my_reels/core/icons/material_symbols.dart';
 import 'package:my_reels/features/library/domain/gallery_models.dart';
 import 'package:my_reels/features/library/presentation/library_notifier.dart';
+import 'package:my_reels/features/library/presentation/widgets/media_thumbnail.dart';
 import 'package:my_reels/theme/reel_vault_tokens.dart';
 
 /// First-run experience: asks for gallery access and shows every scan step
@@ -33,9 +34,11 @@ class _GalleryLoadingScreenState extends ConsumerState<GalleryLoadingScreen> {
     ref.read(libraryProvider.notifier).load(force: force);
   }
 
-  void _openApp() {
+  Future<void> _openApp() async {
     if (_navigating || !mounted) return;
     _navigating = true;
+    await _warmThumbnails();
+    if (!mounted) return;
     Navigator.of(context).pushReplacement(
       PageRouteBuilder<void>(
         opaque: true,
@@ -46,6 +49,33 @@ class _GalleryLoadingScreenState extends ConsumerState<GalleryLoadingScreen> {
             FadeTransition(opacity: animation, child: child),
       ),
     );
+  }
+
+  /// The scan is the right place to pay the heavy cost: warm folder covers and
+  /// the first feed thumbnails so Home / Search / Folders open without a hitch.
+  Future<void> _warmThumbnails() async {
+    final library = ref.read(libraryProvider).library;
+    if (library == null) return;
+
+    final warmups = <Future<void>>[
+      for (final folder in library.folders.take(10))
+        if (folder.cover != null)
+          precacheImage(
+            mediaImageProvider(folder.cover!.thumbnail, decodeSize: 512),
+            context,
+          ).catchError((Object _) {}),
+      for (final video in library.videos.take(12))
+        precacheImage(
+          mediaImageProvider(video.thumbnail, decodeSize: 900),
+          context,
+        ).catchError((Object _) {}),
+    ];
+    if (warmups.isEmpty) return;
+    try {
+      await Future.wait(warmups).timeout(const Duration(milliseconds: 1200));
+    } catch (_) {
+      // Thumbnail warmup is an optimization, never a reason to block startup.
+    }
   }
 
   @override
@@ -92,9 +122,7 @@ class _GalleryLoadingScreenState extends ConsumerState<GalleryLoadingScreen> {
                       _PermissionPanel(
                         limited: state.isLimited,
                         onRetry: () => state.isLimited
-                            ? ref
-                                  .read(libraryProvider.notifier)
-                                  .requestMore()
+                            ? ref.read(libraryProvider.notifier).requestMore()
                             : _start(force: true),
                         onOpenSettings: () =>
                             ref.read(libraryProvider.notifier).openSettings(),

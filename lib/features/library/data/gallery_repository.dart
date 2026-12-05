@@ -34,7 +34,9 @@ class GalleryRepository {
     return Platform.isAndroid || Platform.isIOS || Platform.isMacOS;
   }
 
-  Future<GalleryLoadResult> load({required ScanProgressCallback onProgress}) async {
+  Future<GalleryLoadResult> load({
+    required ScanProgressCallback onProgress,
+  }) async {
     if (!_isDeviceSupported) {
       return _loadDemo(onProgress);
     }
@@ -85,9 +87,7 @@ class GalleryRepository {
     );
 
     final filter = FilterOptionGroup(
-      orders: const [
-        OrderOption(type: OrderOptionType.createDate, asc: false),
-      ],
+      orders: const [OrderOption(type: OrderOptionType.createDate, asc: false)],
       videoOption: const FilterOption(needTitle: true),
     );
 
@@ -127,7 +127,10 @@ class GalleryRepository {
       );
     }
 
-    final totalAssets = albumCounts.values.fold<int>(0, (sum, count) => sum + count);
+    final totalAssets = albumCounts.values.fold<int>(
+      0,
+      (sum, count) => sum + count,
+    );
     var scanned = 0;
 
     // assetId -> mutable scan result
@@ -162,7 +165,10 @@ class GalleryRepository {
             videos[asset.id] = GalleryVideo(
               id: existing.id,
               fileName: existing.fileName,
-              folderIds: List<String>.unmodifiable([...existing.folderIds, album.id]),
+              folderIds: List<String>.unmodifiable([
+                ...existing.folderIds,
+                album.id,
+              ]),
               folderName: existing.folderName,
               folderPath: existing.folderPath,
               createdAt: existing.createdAt,
@@ -231,7 +237,10 @@ class GalleryRepository {
         for (final video in allVideos)
           if (video.folderIds.contains(album.id)) video,
       ];
-      final bytes = videosInAlbum.fold<int>(0, (sum, video) => sum + video.sizeBytes);
+      final bytes = videosInAlbum.fold<int>(
+        0,
+        (sum, video) => sum + video.sizeBytes,
+      );
       folders.add(
         GalleryFolder(
           id: album.id,
@@ -259,7 +268,10 @@ class GalleryRepository {
         name: 'All Videos',
         path: 'Device library',
         videoCount: allVideos.length,
-        totalBytes: allVideos.fold<int>(0, (sum, video) => sum + video.sizeBytes),
+        totalBytes: allVideos.fold<int>(
+          0,
+          (sum, video) => sum + video.sizeBytes,
+        ),
         updatedAt: newest.createdAt,
         cover: newest,
         isAll: true,
@@ -344,18 +356,53 @@ class GalleryRepository {
     await Future<void>.delayed(const Duration(milliseconds: 220));
 
     const demoDays = [
-      (asset: 'assets/images/post_bigsur.png', name: 'BigSur_Coast_4K.mp4', day: 18, seconds: 24),
-      (asset: 'assets/images/post_tokyo.png', name: 'Tokyo_Rain_Night.mp4', day: 14, seconds: 31),
-      (asset: 'assets/images/folder_trips.png', name: 'Coast_Road_Drive.mp4', day: 9, seconds: 64),
-      (asset: 'assets/images/folder_screen_rec.png', name: 'Studio_Waveform_Edit.mp4', day: 2, seconds: 52),
-      (asset: 'assets/images/folder_camera.png', name: 'Morning_Swell_1080p.mp4', day: 25, seconds: 42),
-      (asset: 'assets/images/folder_downloads.png', name: 'Gallery_Skylight.mp4', day: 5, seconds: 15),
+      (
+        asset: 'assets/images/post_bigsur.png',
+        name: 'BigSur_Coast_4K.mp4',
+        day: 18,
+        seconds: 24,
+      ),
+      (
+        asset: 'assets/images/post_tokyo.png',
+        name: 'Tokyo_Rain_Night.mp4',
+        day: 14,
+        seconds: 31,
+      ),
+      (
+        asset: 'assets/images/folder_trips.png',
+        name: 'Coast_Road_Drive.mp4',
+        day: 9,
+        seconds: 64,
+      ),
+      (
+        asset: 'assets/images/folder_screen_rec.png',
+        name: 'Studio_Waveform_Edit.mp4',
+        day: 2,
+        seconds: 52,
+      ),
+      (
+        asset: 'assets/images/folder_camera.png',
+        name: 'Morning_Swell_1080p.mp4',
+        day: 25,
+        seconds: 42,
+      ),
+      (
+        asset: 'assets/images/folder_downloads.png',
+        name: 'Gallery_Skylight.mp4',
+        day: 5,
+        seconds: 15,
+      ),
     ];
 
     const albums = [
       (id: 'demo_camera', name: 'Camera', path: 'DCIM/Camera', assets: [0, 4]),
       (id: 'demo_trips', name: 'Trips', path: 'Movies/Trips', assets: [1, 2]),
-      (id: 'demo_screen', name: 'Screen Recordings', path: 'DCIM/ScreenRec', assets: [3]),
+      (
+        id: 'demo_screen',
+        name: 'Screen Recordings',
+        path: 'DCIM/ScreenRec',
+        assets: [3],
+      ),
       (id: 'demo_downloads', name: 'Downloads', path: 'Download', assets: [5]),
     ];
 
@@ -417,7 +464,10 @@ class GalleryRepository {
         name: 'All Videos',
         path: 'Device library',
         videoCount: allVideos.length,
-        totalBytes: allVideos.fold<int>(0, (sum, video) => sum + video.sizeBytes),
+        totalBytes: allVideos.fold<int>(
+          0,
+          (sum, video) => sum + video.sizeBytes,
+        ),
         updatedAt: allVideos.first.createdAt,
         cover: allVideos.first,
         isAll: true,
@@ -461,4 +511,3 @@ class GalleryRepository {
     );
   }
 }
-

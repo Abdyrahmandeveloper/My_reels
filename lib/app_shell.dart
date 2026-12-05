@@ -10,32 +10,62 @@ import 'package:my_reels/features/saved_clips/presentation/saved_clips_screen.da
 import 'package:my_reels/features/search/presentation/search_screen.dart';
 import 'package:my_reels/theme/reel_vault_tokens.dart';
 
-Widget _tabTransition(Widget child, Animation<double> animation) {
-  final curved = CurvedAnimation(
-    parent: animation,
-    curve: Curves.easeOutCubic,
-    reverseCurve: Curves.easeInCubic,
-  );
-
-  return FadeTransition(
-    opacity: curved,
-    child: SlideTransition(
-      position: Tween<Offset>(
-        begin: const Offset(0, 0.02),
-        end: Offset.zero,
-      ).animate(curved),
-      child: child,
-    ),
-  );
-}
-
-class AppShell extends ConsumerWidget {
+class AppShell extends ConsumerStatefulWidget {
   const AppShell({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<AppShell> createState() => _AppShellState();
+}
+
+class _AppShellState extends ConsumerState<AppShell> {
+  /// Tabs are built on first visit and then kept alive, so Reels keeps its
+  /// page, scroll position and playback controllers when the user comes back.
+  final Set<AppNavTab> _builtTabs = <AppNavTab>{AppNavTab.reels};
+  DateTime? _lastBackAt;
+
+  void _handleBack() {
+    final navigator = ref.read(appNavTabProvider.notifier);
+    final activeTab = ref.read(appNavTabProvider);
+
+    if (navigator.goBack()) return;
+    if (activeTab != AppNavTab.reels) {
+      navigator.resetToReels();
+      return;
+    }
+
+    final now = DateTime.now();
+    if (_lastBackAt != null &&
+        now.difference(_lastBackAt!) <= const Duration(seconds: 2)) {
+      SystemNavigator.pop();
+      return;
+    }
+    _lastBackAt = now;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        const SnackBar(
+          content: Text('Press back again to exit My Reels'),
+          duration: Duration(seconds: 2),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+  }
+
+  Widget _tabView(AppNavTab tab) {
+    return switch (tab) {
+      AppNavTab.home => const HomeScreen(),
+      AppNavTab.search => const SearchScreen(),
+      AppNavTab.folders => const FoldersScreen(),
+      AppNavTab.reels => const ReelsFeedScreen(),
+      AppNavTab.saved => const SavedClipsScreen(),
+    };
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final tokens = context.tokens;
     final activeTab = ref.watch(appNavTabProvider);
+    _builtTabs.add(activeTab);
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle(
@@ -45,46 +75,43 @@ class AppShell extends ConsumerWidget {
         systemNavigationBarColor: tokens.surface,
         systemNavigationBarIconBrightness: Brightness.light,
       ),
-      child: Scaffold(
-        backgroundColor: tokens.surface,
-        body: SafeArea(
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(
-                maxWidth: ReelVaultTokens.shellMaxWidth,
-              ),
-              child: ColoredBox(
-                color: tokens.surface,
-                child: Column(
-                  children: [
-                    Expanded(
-                      child: AnimatedSwitcher(
-                        duration: const Duration(milliseconds: 240),
-                        reverseDuration: const Duration(milliseconds: 160),
-                        switchInCurve: Curves.easeOutCubic,
-                        switchOutCurve: Curves.easeInCubic,
-                        layoutBuilder: (currentChild, previousChildren) => Stack(
-                          fit: StackFit.expand,
+      child: PopScope(
+        canPop: false,
+        onPopInvokedWithResult: (didPop, result) {
+          if (didPop) return;
+          _handleBack();
+        },
+        child: Scaffold(
+          backgroundColor: tokens.surface,
+          body: SafeArea(
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(
+                  maxWidth: ReelVaultTokens.shellMaxWidth,
+                ),
+                child: ColoredBox(
+                  color: tokens.surface,
+                  child: Column(
+                    children: [
+                      Expanded(
+                        child: IndexedStack(
+                          index: activeTab.index,
                           children: [
-                            ...previousChildren,
-                            ?currentChild,
+                            for (final tab in AppNavTab.values)
+                              if (_builtTabs.contains(tab))
+                                TickerMode(
+                                  key: ValueKey<AppNavTab>(tab),
+                                  enabled: tab == activeTab,
+                                  child: _tabView(tab),
+                                )
+                              else
+                                const SizedBox.shrink(),
                           ],
                         ),
-                        transitionBuilder: _tabTransition,
-                        child: KeyedSubtree(
-                          key: ValueKey<AppNavTab>(activeTab),
-                          child: switch (activeTab) {
-                            AppNavTab.home => const HomeScreen(),
-                            AppNavTab.search => const SearchScreen(),
-                            AppNavTab.folders => const FoldersScreen(),
-                            AppNavTab.reels => const ReelsFeedScreen(),
-                            AppNavTab.saved => const SavedClipsScreen(),
-                          },
-                        ),
                       ),
-                    ),
-                    const ReelVaultBottomNavBar(),
-                  ],
+                      const ReelVaultBottomNavBar(),
+                    ],
+                  ),
                 ),
               ),
             ),

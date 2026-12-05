@@ -10,17 +10,11 @@ import 'package:my_reels/theme/reel_vault_tokens.dart';
 class ExploreVideoGrid extends ConsumerWidget {
   const ExploreVideoGrid({super.key});
 
-  static const double _gap = ReelVaultTokens.gutterXs;
-  static const double _baseRowHeight = 126;
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tokens = context.tokens;
     final placedTiles = ref.watch(
       searchNotifierProvider.select((s) => s.placedTiles),
-    );
-    final totalRows = ref.watch(
-      searchNotifierProvider.select((s) => s.totalRows),
     );
 
     if (placedTiles.isEmpty) {
@@ -40,32 +34,22 @@ class ExploreVideoGrid extends ConsumerWidget {
       );
     }
 
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final colWidth = (constraints.maxWidth - (_gap * 2)) / 3;
-        final totalHeight =
-            (totalRows * _baseRowHeight) + ((totalRows - 1) * _gap);
-
-        return SizedBox(
-          width: constraints.maxWidth,
-          height: totalHeight,
-          child: Stack(
-            children: [
-              for (final placed in placedTiles)
-                Positioned(
-                  key: ValueKey(placed.tile.id),
-                  left: placed.column * (colWidth + _gap),
-                  top: placed.row * (_baseRowHeight + _gap),
-                  width: colWidth,
-                  height:
-                      (placed.rowSpan * _baseRowHeight) +
-                      ((placed.rowSpan - 1) * _gap),
-                  child: _ExploreVideoTileCard(tile: placed.tile),
-                ),
-            ],
-          ),
-        );
-      },
+    return GridView.builder(
+      padding: const EdgeInsets.fromLTRB(
+        ReelVaultTokens.gutterLg,
+        0,
+        ReelVaultTokens.gutterLg,
+        ReelVaultTokens.section,
+      ),
+      itemCount: placedTiles.length,
+      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 3,
+        crossAxisSpacing: ReelVaultTokens.gutterXs,
+        mainAxisSpacing: ReelVaultTokens.gutterXs,
+        childAspectRatio: 3 / 4,
+      ),
+      itemBuilder: (context, index) =>
+          _ExploreVideoTileCard(tile: placedTiles[index].tile),
     );
   }
 }
@@ -87,50 +71,58 @@ class _ExploreVideoTileCard extends ConsumerWidget {
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: () => openVideoAsReel(ref, videoId: tile.id, folderId: 'all'),
-        child: ColoredBox(
-          color: tokens.surfaceContainer,
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              MediaThumbnail(image: tile.thumbnail, decodeSize: 430),
-              Positioned(
-                left: 0,
-                right: 0,
-                bottom: 0,
-                height: scrimHeight,
-                child: IgnorePointer(
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.bottomCenter,
-                        end: Alignment.topCenter,
-                        colors: [
-                          tokens.surface.withValues(alpha: 0.9),
-                          Colors.transparent,
-                        ],
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(ReelVaultTokens.radiusSm),
+          child: ColoredBox(
+            color: tokens.surfaceContainer,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                MediaThumbnail(image: tile.thumbnail, decodeSize: 430),
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  height: scrimHeight,
+                  child: IgnorePointer(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.bottomCenter,
+                          end: Alignment.topCenter,
+                          colors: [
+                            tokens.surface.withValues(alpha: 0.9),
+                            Colors.transparent,
+                          ],
+                        ),
                       ),
                     ),
                   ),
                 ),
-              ),
-              Positioned(
-                top: ReelVaultTokens.gutterXs,
-                right: ReelVaultTokens.gutterXs,
-                child: Icon(
-                  tile.isTallReel ? MaterialSymbols.movie : MaterialSymbols.playArrow,
-                  size: 18,
-                  color: tokens.onSurface,
+                Positioned(
+                  top: ReelVaultTokens.gutterXs,
+                  right: ReelVaultTokens.gutterXs,
+                  child: Icon(
+                    tile.isTallReel
+                        ? MaterialSymbols.movie
+                        : MaterialSymbols.playArrow,
+                    size: 18,
+                    color: tokens.onSurface,
+                    shadows: const [
+                      Shadow(color: Color(0xCC000000), blurRadius: 6),
+                    ],
+                  ),
                 ),
-              ),
-              Positioned(
-                bottom: ReelVaultTokens.gutterXs,
-                left: ReelVaultTokens.gutterXs,
-                child: Text(
-                  tile.durationLabel,
-                  style: ReelVaultTypography.monoSm,
+                Positioned(
+                  bottom: ReelVaultTokens.gutterXs,
+                  left: ReelVaultTokens.gutterXs,
+                  child: Text(
+                    tile.durationLabel,
+                    style: ReelVaultTypography.monoSm,
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
