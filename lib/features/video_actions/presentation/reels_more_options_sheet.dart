@@ -15,7 +15,7 @@ Future<void> showReelsMoreOptionsSheet(
   required VideoFileInfo info,
   ValueChanged<bool>? onToggleSave,
   ValueChanged<String>? onRenamed,
-  VoidCallback? onDeleted,
+  Future<void> Function()? onDeleted,
   VoidCallback? onShare,
 }) {
   return showMyReelsSheet<void>(
@@ -42,7 +42,7 @@ class _ReelsMoreOptionsSheet extends ConsumerStatefulWidget {
   final VideoFileInfo info;
   final ValueChanged<bool>? onToggleSave;
   final ValueChanged<String>? onRenamed;
-  final VoidCallback? onDeleted;
+  final Future<void> Function()? onDeleted;
   final VoidCallback? onShare;
 
   @override
@@ -73,10 +73,15 @@ class _ReelsMoreOptionsSheetState
   }
 
   Future<void> _confirmDelete() async {
-    final confirmed = await showDeleteVideoDialog(context, info: widget.info);
+    final confirmed = await showDeleteFromDeviceDialog(
+      context,
+      info: widget.info,
+    );
     if (!mounted || !confirmed) return;
-    widget.onDeleted?.call();
-    Navigator.of(context).maybePop();
+    // The caller owns the device deletion, so wait for it before closing the
+    // sheet: the clip has to be gone from disk when the sheet disappears.
+    await widget.onDeleted?.call();
+    if (mounted) Navigator.of(context).maybePop();
   }
 
   @override

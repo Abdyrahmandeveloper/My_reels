@@ -1,12 +1,85 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:my_reels/core/icons/material_symbols.dart';
+import 'package:my_reels/features/library/domain/gallery_models.dart';
+import 'package:my_reels/features/library/presentation/interactions_notifier.dart';
+import 'package:my_reels/features/library/presentation/library_notifier.dart';
+import 'package:my_reels/features/library/presentation/video_preload_cache.dart';
 import 'package:my_reels/features/library/presentation/widgets/media_thumbnail.dart';
 import 'package:my_reels/features/video_actions/domain/video_action_models.dart';
 import 'package:my_reels/theme/reel_vault_tokens.dart';
+import 'package:photo_manager/photo_manager.dart';
 
+enum ClipDeleteOutcome {
+  /// The file is gone from the device gallery.
+  deleted,
+
+  /// The library is a demo (desktop) or the asset has no device file, so it
+  /// could only be hidden from the feed.
+  noDeviceFile,
+  failed,
+}
+
+/// Permanently deletes [video] from the device gallery and rescans the library
+/// so it disappears from every feed. Demo clips have no device file, so those
+/// are only dropped from the feed.
+Future<ClipDeleteOutcome> deleteClipFromDevice(
+  WidgetRef ref,
+  GalleryVideo video,
+) async {
+  if (video.entity == null) {
+    ref.read(interactionsProvider.notifier).hide(video.id);
+    await VideoPreloadCache.instance.forget(video.id);
+    return ClipDeleteOutcome.noDeviceFile;
+  }
+  try {
+    final deleted = await PhotoManager.editor.deleteWithIds([video.id]);
+    if (deleted.isEmpty) return ClipDeleteOutcome.failed;
+    await VideoPreloadCache.instance.forget(video.id);
+    await ref.read(libraryProvider.notifier).load(force: true);
+    return ClipDeleteOutcome.deleted;
+  } catch (error) {
+    debugPrint('deleteClipFromDevice: could not delete ${video.id} ($error)');
+    return ClipDeleteOutcome.failed;
+  }
+}
+
+/// Asks before removing the clip from the in-app feed. The device file stays.
 Future<bool> showDeleteVideoDialog(
   BuildContext context, {
   required VideoFileInfo info,
+}) {
+  return _showDeleteDialog(
+    context,
+    info: info,
+    title: 'Remove Video from My Reels?',
+    message:
+        '${info.fileName} will be hidden from your feed. The file stays in your device gallery.',
+    actionLabel: 'Remove Video',
+  );
+}
+
+/// Asks before deleting the file from device storage for good.
+Future<bool> showDeleteFromDeviceDialog(
+  BuildContext context, {
+  required VideoFileInfo info,
+}) {
+  return _showDeleteDialog(
+    context,
+    info: info,
+    title: 'Delete from Device?',
+    message:
+        '${info.fileName} will be removed from your device gallery. This cannot be undone.',
+    actionLabel: 'Delete Permanently',
+  );
+}
+
+Future<bool> _showDeleteDialog(
+  BuildContext context, {
+  required VideoFileInfo info,
+  required String title,
+  required String message,
+  required String actionLabel,
 }) async {
   final tokens = context.tokens;
 
@@ -22,7 +95,12 @@ Future<bool> showDeleteVideoDialog(
       ),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 320),
-        child: _DeleteVideoDialog(info: info),
+        child: _DeleteVideoDialog(
+          info: info,
+          title: title,
+          message: message,
+          actionLabel: actionLabel,
+        ),
       ),
     ),
   );
@@ -31,9 +109,17 @@ Future<bool> showDeleteVideoDialog(
 }
 
 class _DeleteVideoDialog extends StatelessWidget {
-  const _DeleteVideoDialog({required this.info});
+  const _DeleteVideoDialog({
+    required this.info,
+    required this.title,
+    required this.message,
+    required this.actionLabel,
+  });
 
   final VideoFileInfo info;
+  final String title;
+  final String message;
+  final String actionLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -114,14 +200,14 @@ class _DeleteVideoDialog extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: ReelVaultTokens.gutterMd),
-                  const Text(
-                    'Remove Video from My Reels?',
+                  Text(
+                    title,
                     textAlign: TextAlign.center,
                     style: ReelVaultTypography.titleLg,
                   ),
                   const SizedBox(height: ReelVaultTokens.gutterXs),
                   Text(
-                    '${info.fileName} will be hidden from your feed. The file stays in your device gallery.',
+                    message,
                     textAlign: TextAlign.center,
                     style: ReelVaultTypography.bodyMd.copyWith(
                       color: tokens.onSurfaceVariant,
@@ -142,7 +228,7 @@ class _DeleteVideoDialog extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   _DialogAction(
-                    label: 'Remove Video',
+                    label: actionLabel,
                     color: tokens.error,
                     onTap: () => Navigator.of(context).pop(true),
                   ),

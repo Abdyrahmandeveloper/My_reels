@@ -531,11 +531,31 @@ class _ReelsActionRail extends ConsumerWidget {
           ref.read(interactionsProvider.notifier).setSaved(clip.id, saved),
       onRenamed: (name) =>
           ref.read(interactionsProvider.notifier).rename(clip.id, name),
-      onDeleted: () => ref.read(interactionsProvider.notifier).hide(clip.id),
+      onDeleted: () => _deleteFromDevice(context, ref),
       onShare: () => shareVideoFile(
         context,
         ref,
         VideoFileInfo.fromReelClip(clip),
+      ),
+    );
+  }
+
+  /// "Delete from Device" in the sheet really deletes the gallery file; the
+  /// feed drops it once the library rescans.
+  Future<void> _deleteFromDevice(BuildContext context, WidgetRef ref) async {
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    final outcome = await deleteClipFromDevice(ref, clip.video);
+    messenger?.hideCurrentSnackBar();
+    messenger?.showSnackBar(
+      SnackBar(
+        content: Text(switch (outcome) {
+          ClipDeleteOutcome.deleted =>
+            '${clip.fileName} deleted from your device.',
+          ClipDeleteOutcome.noDeviceFile =>
+            'This clip has no device file, so it was only removed from the feed.',
+          ClipDeleteOutcome.failed =>
+            'The device did not delete this clip. Nothing was changed.',
+        }),
       ),
     );
   }
