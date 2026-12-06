@@ -9,21 +9,36 @@ import 'package:video_player/video_player.dart';
 /// `video_player` opens and decodes the file.
 ///
 /// A controller is handed over to the widget that starts playing it: whoever
-/// calls [take] owns it and is responsible for disposing it.
+/// calls [take] owns it and is responsible for disposing it. Every entry is
+/// removed before it is disposed, so a player can never be disposed while a
+/// page is still using it.
 class VideoPreloadCache {
   VideoPreloadCache._();
 
   static final VideoPreloadCache instance = VideoPreloadCache._();
 
-  /// Two clips ahead plus one behind is enough for fast swiping without
-  /// holding a whole folder's worth of decoders in memory.
-  static const int _maxEntries = 3;
+  /// One clip ahead and one behind is enough for a fast swipe. Keeping the
+  /// cache small matters: Android only exposes a handful of hardware decoders,
+  /// and holding too many initialized players is what made some clips stay on
+  /// a black frame until the user paused and resumed them.
+  static const int _maxEntries = 2;
 
   final LinkedHashMap<String, VideoPlayerController> _ready =
       LinkedHashMap<String, VideoPlayerController>();
   final Set<String> _inFlight = <String>{};
 
+  /// Clips that already have a live player somewhere in the widget tree. A
+  /// second decoder for the same file is wasted (and the extra hardware
+  /// decoder is exactly what fails on some phones), so preloading skips them.
+  final Set<String> _claimed = <String>{};
+
   bool isReady(String videoId) => _ready.containsKey(videoId);
+
+  /// Marks [videoId] as owned by a visible page.
+  void claim(String videoId) => _claimed.add(videoId);
+
+  /// Frees [videoId] again once its page is gone.
+  void releaseClaim(String videoId) => _claimed.remove(videoId);
 
   /// Removes and returns a warm controller for [videoId], or null when the
   /// clip still has to be loaded from scratch.
@@ -32,7 +47,8 @@ class VideoPreloadCache {
   Future<void> preload(GalleryVideo video, {bool muted = false}) async {
     if (!video.isPlayable ||
         _ready.containsKey(video.id) ||
-        _inFlight.contains(video.id)) {
+        _inFlight.contains(video.id) ||
+        _claimed.contains(video.id)) {
       return;
     }
     _inFlight.add(video.id);
@@ -45,21 +61,36 @@ class VideoPreloadCache {
       await controller.setLooping(true);
       await controller.setVolume(muted ? 0 : 1);
 
+      // The clip may have been taken by a page while we were initializing.
+      if (_ready.containsKey(video.id)) return;
       _ready[video.id] = controller;
+      controller = null;
+      final stale = <VideoPlayerController>[];
       while (_ready.length > _maxEntries) {
         final oldestId = _ready.keys.first;
         if (oldestId == video.id) break;
         final oldest = _ready.remove(oldestId);
-        await oldest?.dispose();
+        if (oldest != null) stale.add(oldest);
+      }
+      for (final old in stale) {
+        try {
+          await old.dispose();
+        } catch (error) {
+          debugPrint('VideoPreloadCache: dispose failed ($error)');
+        }
       }
     } catch (error) {
       debugPrint('VideoPreloadCache: could not preload ${video.id} ($error)');
-      final created = controller;
-      if (created != null && !_ready.containsValue(created)) {
-        await created.dispose();
-      }
     } finally {
       _inFlight.remove(video.id);
+      final created = controller;
+      if (created != null && !_ready.containsValue(created)) {
+        try {
+          await created.dispose();
+        } catch (_) {
+          // Already detached.
+        }
+      }
     }
   }
 
@@ -67,14 +98,25 @@ class VideoPreloadCache {
   /// deleted), disposing it when it was never used.
   Future<void> forget(String videoId) async {
     final controller = _ready.remove(videoId);
-    await controller?.dispose();
+    _claimed.remove(videoId);
+    if (controller == null) return;
+    try {
+      await controller.dispose();
+    } catch (error) {
+      debugPrint('VideoPreloadCache: dispose failed ($error)');
+    }
   }
 
   Future<void> clear() async {
     final controllers = _ready.values.toList(growable: false);
     _ready.clear();
+    _claimed.clear();
     for (final controller in controllers) {
-      await controller.dispose();
+      try {
+        await controller.dispose();
+      } catch (error) {
+        debugPrint('VideoPreloadCache: dispose failed ($error)');
+      }
     }
   }
 }

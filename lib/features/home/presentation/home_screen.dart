@@ -112,10 +112,16 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with RouteAware {
               else
                 SliverList.builder(
                   itemCount: clips.length,
-                  itemBuilder: (context, index) => ReelPostCard(
-                    clip: clips[index],
-                    active: tabActive && _routeVisible,
-                  ),
+                  itemBuilder: (context, index) {
+                    final clip = clips[index];
+                    return ReelPostCard(
+                      // Keyed by clip so a card keeps its own player when the
+                      // list changes around it (a delete while scrolling).
+                      key: ValueKey<String>(clip.id),
+                      clip: clip,
+                      active: tabActive && _routeVisible,
+                    );
+                  },
                 ),
             ],
           ),

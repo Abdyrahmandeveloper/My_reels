@@ -21,10 +21,16 @@ class ReelsFeedScreen extends ConsumerStatefulWidget {
 class _ReelsFeedScreenState extends ConsumerState<ReelsFeedScreen>
     with RouteAware {
   final PageController _controller = PageController();
-  int _currentIndex = 0;
-  String? _handledFocusId;
+
+  /// The clip the user is looking at. Tracking the id instead of the page
+  /// index is what keeps the feed in place when a clip is deleted: the next
+  /// clip slides into the same slot, and the clip above it is still the clip
+  /// that was above it a moment ago.
+  String? _anchorClipId;
+  int _pageIndex = 0;
   String? _feedKey;
   String? _preloadKey;
+  bool _jumpScheduled = false;
   bool _routeVisible = true;
   bool _routeSubscribed = false;
 
@@ -65,25 +71,52 @@ class _ReelsFeedScreenState extends ConsumerState<ReelsFeedScreen>
     super.dispose();
   }
 
-  void _jumpTo(int index) {
-    if (!_controller.hasClients) return;
-    _controller.jumpToPage(index);
-    if (mounted) setState(() => _currentIndex = index);
-  }
-
-  /// A new folder selection or collection starts a fresh feed at the first
-  /// clip without tearing down the live video controllers.
+  /// A new folder selection, collection or hand-off clip starts a fresh feed
+  /// at the first clip without tearing down the live video controllers.
   void _resetFeed() {
-    _currentIndex = 0;
+    _pageIndex = 0;
+    _anchorClipId = null;
     _preloadKey = null;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !_controller.hasClients) return;
+      if ((_controller.page ?? 0).abs() < 0.01) return;
       _controller.jumpToPage(0);
     });
   }
 
-  /// Warms the players of the following clips (and the previous one) so a
-  /// swipe starts playing immediately instead of sitting on a dark frame.
+  /// Keeps the visible clip under the finger when the list itself changes
+  /// (a clip was removed, a like re-sorted nothing, a folder was added).
+  void _syncAnchor(List<ReelClipItem> clips) {
+    if (clips.isEmpty) return;
+    final found = _anchorClipId == null
+        ? -1
+        : clips.indexWhere((clip) => clip.id == _anchorClipId);
+    final target = found >= 0 ? found : _pageIndex.clamp(0, clips.length - 1);
+    _pageIndex = target;
+    _anchorClipId = clips[target].id;
+
+    if (!_controller.hasClients) return;
+    if (_controller.position.isScrollingNotifier.value) return;
+    final current = _controller.page;
+    if (current == null || (current - target).abs() < 0.05) return;
+    _scheduleJump(target);
+  }
+
+  void _scheduleJump(int target) {
+    if (_jumpScheduled) return;
+    _jumpScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _jumpScheduled = false;
+      if (!mounted || !_controller.hasClients) return;
+      if (_controller.position.isScrollingNotifier.value) return;
+      final current = _controller.page;
+      if (current != null && (current - target).abs() < 0.05) return;
+      _controller.jumpToPage(target);
+    });
+  }
+
+  /// Warms the players of the clips next to the one on screen so a swipe
+  /// starts playing immediately instead of sitting on a dark frame.
   void _schedulePreload(List<ReelClipItem> clips, int index) {
     if (clips.isEmpty) return;
     final key = '${clips[index].id}:$index:${clips.length}';
@@ -91,12 +124,13 @@ class _ReelsFeedScreenState extends ConsumerState<ReelsFeedScreen>
     _preloadKey = key;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      for (final offset in const [1, 2, -1]) {
+      for (final offset in const [1, -1]) {
         final target = index + offset;
         if (target < 0 || target >= clips.length) continue;
+        final clip = clips[target];
         VideoPreloadCache.instance.preload(
-          clips[target].video,
-          muted: clips[target].isMuted,
+          clip.video,
+          muted: clip.isMuted,
         );
       }
     });
@@ -109,28 +143,15 @@ class _ReelsFeedScreenState extends ConsumerState<ReelsFeedScreen>
     final feed = ref.watch(reelsFeedNotifierProvider);
     final prefs = ref.watch(libraryPrefsProvider);
     final tabActive = ref.watch(appNavTabProvider) == AppNavTab.reels;
-    final focusedClipId = feed.focusedClipId;
 
     final folderFilterKey = prefs.feedFolderIds?.join(',') ?? 'all';
     final feedKey =
         '${feed.folderId}|${feed.collection?.name ?? '-'}|'
-        '${feed.sortMode}|${feed.shuffleSeed}|$folderFilterKey';
+        '${feed.sortMode}|${feed.shuffleSeed}|$folderFilterKey|'
+        '${feed.focusedClipId ?? '-'}';
     if (_feedKey != feedKey) {
       _feedKey = feedKey;
       _resetFeed();
-    }
-
-    if (focusedClipId == null) {
-      _handledFocusId = null;
-    } else if (focusedClipId != _handledFocusId) {
-      _handledFocusId = focusedClipId;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) return;
-        final current = ref.read(reelsClipsProvider);
-        final index = current.indexWhere((clip) => clip.id == focusedClipId);
-        if (index >= 0 && _controller.hasClients) _jumpTo(index);
-        ref.read(reelsFeedNotifierProvider.notifier).clearFocusedClip();
-      });
     }
 
     if (clips.isEmpty) {
@@ -204,7 +225,9 @@ class _ReelsFeedScreenState extends ConsumerState<ReelsFeedScreen>
       );
     }
 
-    final pageIndex = _currentIndex.clamp(0, clips.length - 1);
+    _syncAnchor(clips);
+
+    final pageIndex = _pageIndex.clamp(0, clips.length - 1);
     _schedulePreload(clips, pageIndex);
 
     return Stack(
@@ -215,11 +238,24 @@ class _ReelsFeedScreenState extends ConsumerState<ReelsFeedScreen>
           allowImplicitScrolling: true,
           physics: const ReelsSnapScrollPhysics(),
           itemCount: clips.length,
-          onPageChanged: (index) => setState(() => _currentIndex = index),
-          itemBuilder: (context, index) => ReelsClipPage(
-            clip: clips[index],
-            isActive: tabActive && _routeVisible && index == pageIndex,
-          ),
+          onPageChanged: (index) {
+            if (index < 0 || index >= clips.length) return;
+            setState(() {
+              _pageIndex = index;
+              _anchorClipId = clips[index].id;
+            });
+          },
+          itemBuilder: (context, index) {
+            final clip = clips[index];
+            return ReelsClipPage(
+              // Keying the page by the clip id keeps a page's controller with
+              // its own clip when the list around it changes, instead of
+              // letting a recycled page show the wrong video.
+              key: ValueKey<String>(clip.id),
+              clip: clip,
+              isActive: tabActive && _routeVisible && index == pageIndex,
+            );
+          },
         ),
         const Positioned(top: 0, left: 0, right: 0, child: ReelsTopHeader()),
       ],

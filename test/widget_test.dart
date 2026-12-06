@@ -164,7 +164,9 @@ void main() {
     await tester.tap(find.text('All folders'));
     await tester.pumpAndSettle();
     expect(find.text('Feed folders'), findsOneWidget);
-    await tester.tap(find.text('Trips'));
+    // Target the switch inside the sheet: other tabs kept alive behind it can
+    // also render a folder called "Trips".
+    await tester.tap(find.bySemanticsLabel('Include Trips in feed'));
     await tester.pumpAndSettle();
     await tester.tap(find.bySemanticsLabel('Close').last);
     await tester.pumpAndSettle();

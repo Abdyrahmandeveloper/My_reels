@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:my_reels/app_shell.dart';
 import 'package:my_reels/core/icons/material_symbols.dart';
+import 'package:my_reels/core/storage/local_store.dart';
 import 'package:my_reels/features/library/domain/gallery_models.dart';
 import 'package:my_reels/features/library/presentation/library_notifier.dart';
 import 'package:my_reels/features/library/presentation/widgets/media_thumbnail.dart';
@@ -10,6 +11,11 @@ import 'package:my_reels/theme/reel_vault_tokens.dart';
 
 /// First-run experience: asks for gallery access and shows every scan step
 /// (permission, folder discovery, per-album video scan) as it happens.
+///
+/// The step-by-step walkthrough is part of setting the app up, so it is shown
+/// once. Later launches get a compact \"opening your reels\" state that hands
+/// over as soon as the library is ready, because the same four-step list on
+/// every start made the app feel like it had forgotten everything.
 class GalleryLoadingScreen extends ConsumerStatefulWidget {
   const GalleryLoadingScreen({super.key});
 
@@ -19,12 +25,17 @@ class GalleryLoadingScreen extends ConsumerStatefulWidget {
 }
 
 class _GalleryLoadingScreenState extends ConsumerState<GalleryLoadingScreen> {
+  static const String _scannedKey = 'library.scanned';
+
   bool _started = false;
   bool _navigating = false;
+  bool _readyHandled = false;
+  late final bool _isFirstRun;
 
   @override
   void initState() {
     super.initState();
+    _isFirstRun = !LocalStore.instance.readBool(_scannedKey);
     WidgetsBinding.instance.addPostFrameCallback((_) => _start());
   }
 
@@ -32,6 +43,20 @@ class _GalleryLoadingScreenState extends ConsumerState<GalleryLoadingScreen> {
     if (_started && !force) return;
     _started = true;
     ref.read(libraryProvider.notifier).load(force: force);
+  }
+
+  void _handleReady() {
+    if (_readyHandled || !mounted) return;
+    _readyHandled = true;
+    // From now on the onboarding only comes back if the app really has no
+    // library to show.
+    LocalStore.instance.write(_scannedKey, true);
+    Future<void>.delayed(
+      _isFirstRun
+          ? const Duration(milliseconds: 520)
+          : const Duration(milliseconds: 140),
+      _openApp,
+    );
   }
 
   Future<void> _openApp() async {
@@ -84,12 +109,31 @@ class _GalleryLoadingScreenState extends ConsumerState<GalleryLoadingScreen> {
     final state = ref.watch(libraryProvider);
 
     ref.listen<LibraryState>(libraryProvider, (previous, next) {
-      if (!next.isReady || previous?.isReady == true) return;
-      Future<void>.delayed(const Duration(milliseconds: 420), _openApp);
+      if (next.isReady) _handleReady();
     });
 
     if (state.isReady) {
-      Future<void>.delayed(const Duration(milliseconds: 420), _openApp);
+      WidgetsBinding.instance.addPostFrameCallback((_) => _handleReady());
+    }
+
+    final Widget panel;
+    if (state.status == LibraryStatus.permissionDenied) {
+      panel = _PermissionPanel(
+        limited: state.isLimited,
+        onRetry: () => state.isLimited
+            ? ref.read(libraryProvider.notifier).requestMore()
+            : _start(force: true),
+        onOpenSettings: () => ref.read(libraryProvider.notifier).openSettings(),
+      );
+    } else if (state.status == LibraryStatus.error) {
+      panel = _ErrorPanel(
+        error: state.error,
+        onRetry: () => _start(force: true),
+      );
+    } else if (_isFirstRun) {
+      panel = _ScanPanel(progress: state.progress);
+    } else {
+      panel = _QuickStartPanel(progress: state.progress);
     }
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
@@ -117,24 +161,16 @@ class _GalleryLoadingScreenState extends ConsumerState<GalleryLoadingScreen> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     const _BrandHeader(),
-                    const Spacer(flex: 2),
-                    if (state.status == LibraryStatus.permissionDenied)
-                      _PermissionPanel(
-                        limited: state.isLimited,
-                        onRetry: () => state.isLimited
-                            ? ref.read(libraryProvider.notifier).requestMore()
-                            : _start(force: true),
-                        onOpenSettings: () =>
-                            ref.read(libraryProvider.notifier).openSettings(),
-                      )
-                    else if (state.status == LibraryStatus.error)
-                      _ErrorPanel(
-                        error: state.error,
-                        onRetry: () => _start(force: true),
-                      )
-                    else
-                      _ScanPanel(progress: state.progress),
-                    const Spacer(flex: 3),
+                    Expanded(
+                      child: Center(
+                        child: SingleChildScrollView(
+                          padding: const EdgeInsets.symmetric(
+                            vertical: ReelVaultTokens.gutterLg,
+                          ),
+                          child: panel,
+                        ),
+                      ),
+                    ),
                     Text(
                       'ON-DEVICE · NOTHING IS UPLOADED',
                       textAlign: TextAlign.center,
@@ -204,6 +240,71 @@ class _BrandHeader extends StatelessWidget {
   }
 }
 
+/// Big percentage ring shared by the first-run and resume states.
+class _ScanRing extends StatelessWidget {
+  const _ScanRing({
+    required this.fraction,
+    required this.size,
+    required this.caption,
+  });
+
+  final double fraction;
+  final double size;
+  final String caption;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.tokens;
+    final clamped = fraction.clamp(0.0, 1.0);
+
+    return SizedBox(
+      width: size,
+      height: size,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          TweenAnimationBuilder<double>(
+            tween: Tween<double>(begin: 0, end: clamped),
+            duration: const Duration(milliseconds: 320),
+            curve: Curves.easeOutCubic,
+            builder: (context, value, _) => SizedBox(
+              width: size,
+              height: size,
+              child: CircularProgressIndicator(
+                value: value,
+                strokeWidth: size > 120 ? 8 : 6,
+                strokeCap: StrokeCap.round,
+                backgroundColor: tokens.surfaceContainerHigh,
+                valueColor: AlwaysStoppedAnimation<Color>(tokens.accent),
+              ),
+            ),
+          ),
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                '${(clamped * 100).round()}%',
+                style: ReelVaultTypography.headlineLg.copyWith(
+                  fontSize: size > 120 ? 34 : 24,
+                  height: 1,
+                  letterSpacing: -1,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                caption,
+                style: ReelVaultTypography.monoSm.copyWith(
+                  color: tokens.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _ScanPanel extends StatelessWidget {
   const _ScanPanel({required this.progress});
 
@@ -220,13 +321,27 @@ class _ScanPanel extends StatelessWidget {
       GalleryScanStage.finalizing => 'Building your feed',
       GalleryScanStage.done => 'Your reels are ready',
     };
+    final subtitle = progress.total > 0
+        ? '${formatCount(progress.completed)} of ${formatCount(progress.total)} videos'
+        : 'Your videos stay on this device.';
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
+        Center(
+          child: _ScanRing(
+            fraction: progress.fraction,
+            size: 132,
+            caption: progress.folderCount > 0
+                ? '${progress.folderCount} folders'
+                : 'library',
+          ),
+        ),
+        const SizedBox(height: ReelVaultTokens.gutterLg),
         Text(
           title,
+          textAlign: TextAlign.center,
           style: ReelVaultTypography.headlineLg.copyWith(
             letterSpacing: -0.5,
             height: 1.05,
@@ -234,128 +349,39 @@ class _ScanPanel extends StatelessWidget {
         ),
         const SizedBox(height: ReelVaultTokens.gutterSm),
         Text(
-          progress.total > 0
-              ? '${formatCount(progress.completed)} of ${formatCount(progress.total)} videos'
-              : 'Your videos stay on this device.',
+          subtitle,
+          textAlign: TextAlign.center,
           style: ReelVaultTypography.bodyMd.copyWith(
             color: tokens.onSurfaceVariant,
           ),
         ),
         const SizedBox(height: ReelVaultTokens.gutterLg),
         ClipRRect(
-          borderRadius: BorderRadius.circular(ReelVaultTokens.radiusFull),
-          child: SizedBox(
-            height: 6,
-            child: ColoredBox(
-              color: tokens.surfaceContainerHigh,
-              child: TweenAnimationBuilder<double>(
-                tween: Tween<double>(begin: 0, end: progress.fraction),
-                duration: const Duration(milliseconds: 280),
-                curve: Curves.easeOut,
-                builder: (context, value, _) => FractionallySizedBox(
-                  alignment: Alignment.centerLeft,
-                  widthFactor: value.clamp(0.0, 1.0),
-                  child: ColoredBox(color: tokens.accent),
-                ),
+          borderRadius: BorderRadius.circular(ReelVaultTokens.radiusLg),
+          child: ColoredBox(
+            color: tokens.surfaceContainerLow.withValues(alpha: 0.6),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: ReelVaultTokens.gutterMd,
+                vertical: ReelVaultTokens.gutterSm,
               ),
+              child: _ScanSteps(progress: progress),
             ),
           ),
         ),
-        const SizedBox(height: ReelVaultTokens.gutterLg),
-        _ScanStep(
-          icon: MaterialSymbols.folderOpen,
-          label: 'Gallery access',
-          detail: switch (stage) {
-            GalleryScanStage.permission => 'Waiting for permission',
-            _ => 'Access granted',
-          },
-          state: stage == GalleryScanStage.permission
-              ? _StepState.active
-              : _StepState.done,
-        ),
-        _ScanStep(
-          icon: MaterialSymbols.folder,
-          label: 'Reading folders',
-          detail: progress.folderCount > 0
-              ? '${progress.folderCount} folders found'
-              : 'Looking for albums',
-          state: switch (stage) {
-            GalleryScanStage.permission => _StepState.waiting,
-            GalleryScanStage.folders => _StepState.active,
-            _ => _StepState.done,
-          },
-        ),
-        _ScanStep(
-          icon: MaterialSymbols.movie,
-          label: 'Scanning videos',
-          detail: progress.total > 0
-              ? '${formatCount(progress.completed)} / ${formatCount(progress.total)}'
-              : 'Counting videos',
-          state: switch (stage) {
-            GalleryScanStage.permission ||
-            GalleryScanStage.folders => _StepState.waiting,
-            GalleryScanStage.videos => _StepState.active,
-            _ => _StepState.done,
-          },
-        ),
-        _ScanStep(
-          icon: MaterialSymbols.playArrow,
-          label: 'Ready to play',
-          detail: progress.stage == GalleryScanStage.done
-              ? '${formatCount(progress.total)} videos ready'
-              : 'Sorting and shuffling',
-          state: switch (stage) {
-            GalleryScanStage.finalizing => _StepState.active,
-            GalleryScanStage.done => _StepState.done,
-            _ => _StepState.waiting,
-          },
-        ),
         if (progress.discoveredFolders.isNotEmpty) ...[
-          const SizedBox(height: ReelVaultTokens.gutterLg),
+          const SizedBox(height: ReelVaultTokens.gutterMd),
           Wrap(
+            alignment: WrapAlignment.center,
             spacing: ReelVaultTokens.gutterXs,
             runSpacing: ReelVaultTokens.gutterXs,
             children: [
-              for (final folder in progress.discoveredFolders.take(6))
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: ReelVaultTokens.gutterSm,
-                    vertical: ReelVaultTokens.gutterXs,
-                  ),
-                  decoration: BoxDecoration(
-                    color: tokens.surfaceContainer,
-                    borderRadius: BorderRadius.circular(
-                      ReelVaultTokens.radiusFull,
-                    ),
-                    border: Border.all(
-                      color: tokens.outlineVariant.withValues(alpha: 0.4),
-                    ),
-                  ),
-                  child: Text(
-                    folder,
-                    style: ReelVaultTypography.labelSm.copyWith(
-                      color: tokens.onSurfaceVariant,
-                    ),
-                  ),
-                ),
-              if (progress.discoveredFolders.length > 6)
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: ReelVaultTokens.gutterSm,
-                    vertical: ReelVaultTokens.gutterXs,
-                  ),
-                  decoration: BoxDecoration(
-                    color: tokens.surfaceContainer,
-                    borderRadius: BorderRadius.circular(
-                      ReelVaultTokens.radiusFull,
-                    ),
-                  ),
-                  child: Text(
-                    '+${progress.discoveredFolders.length - 6}',
-                    style: ReelVaultTypography.labelSm.copyWith(
-                      color: tokens.onSurfaceVariant,
-                    ),
-                  ),
+              for (final folder in progress.discoveredFolders.take(4))
+                _FolderChip(label: folder),
+              if (progress.discoveredFolders.length > 4)
+                _FolderChip(
+                  label: '+${progress.discoveredFolders.length - 4}',
+                  muted: true,
                 ),
             ],
           ),
@@ -365,7 +391,162 @@ class _ScanPanel extends StatelessWidget {
   }
 }
 
+/// Returning users get this instead of the walkthrough: it says what is
+/// happening, not how the app works.
+class _QuickStartPanel extends StatelessWidget {
+  const _QuickStartPanel({required this.progress});
+
+  final GalleryScanProgress progress;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.tokens;
+    final detail = progress.total > 0
+        ? '${formatCount(progress.completed)} of ${formatCount(progress.total)} videos'
+        : progress.folderCount > 0
+        ? '${progress.folderCount} folders found'
+        : 'Checking your gallery';
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Center(
+          child: _ScanRing(
+            fraction: progress.fraction,
+            size: 108,
+            caption: 'library',
+          ),
+        ),
+        const SizedBox(height: ReelVaultTokens.gutterLg),
+        Text(
+          'Opening your reels',
+          textAlign: TextAlign.center,
+          style: ReelVaultTypography.headlineMd.copyWith(height: 1.1),
+        ),
+        const SizedBox(height: ReelVaultTokens.gutterSm),
+        Text(
+          detail,
+          textAlign: TextAlign.center,
+          style: ReelVaultTypography.bodyMd.copyWith(
+            color: tokens.onSurfaceVariant,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _FolderChip extends StatelessWidget {
+  const _FolderChip({required this.label, this.muted = false});
+
+  final String label;
+  final bool muted;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.tokens;
+
+    return Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: ReelVaultTokens.gutterSm,
+        vertical: ReelVaultTokens.gutterXs,
+      ),
+      decoration: BoxDecoration(
+        color: tokens.surfaceContainer,
+        borderRadius: BorderRadius.circular(ReelVaultTokens.radiusFull),
+        border: Border.all(
+          color: tokens.outlineVariant.withValues(alpha: 0.4),
+        ),
+      ),
+      child: Text(
+        label,
+        style: ReelVaultTypography.labelSm.copyWith(
+          color: muted ? tokens.onSurfaceVariant : tokens.onSurface,
+        ),
+      ),
+    );
+  }
+}
+
 enum _StepState { waiting, active, done }
+
+/// The four scan steps as a tidy checklist: a divider between rows reads much
+/// more clearly at this size than a connector line squeezed into the gap.
+class _ScanSteps extends StatelessWidget {
+  const _ScanSteps({required this.progress});
+
+  final GalleryScanProgress progress;
+
+  @override
+  Widget build(BuildContext context) {
+    final stage = progress.stage;
+    final steps = <Widget>[
+      _ScanStep(
+        icon: MaterialSymbols.folderOpen,
+        label: 'Gallery access',
+        detail: stage == GalleryScanStage.permission ? 'Waiting' : 'Granted',
+        state: stage == GalleryScanStage.permission
+            ? _StepState.active
+            : _StepState.done,
+      ),
+      _ScanStep(
+        icon: MaterialSymbols.folder,
+        label: 'Reading folders',
+        detail: progress.folderCount > 0
+            ? '${progress.folderCount} found'
+            : 'Looking',
+        state: switch (stage) {
+          GalleryScanStage.permission => _StepState.waiting,
+          GalleryScanStage.folders => _StepState.active,
+          _ => _StepState.done,
+        },
+      ),
+      _ScanStep(
+        icon: MaterialSymbols.movie,
+        label: 'Scanning videos',
+        detail: progress.total > 0
+            ? '${formatCount(progress.completed)} / ${formatCount(progress.total)}'
+            : 'Counting',
+        state: switch (stage) {
+          GalleryScanStage.permission ||
+          GalleryScanStage.folders => _StepState.waiting,
+          GalleryScanStage.videos => _StepState.active,
+          _ => _StepState.done,
+        },
+      ),
+      _ScanStep(
+        icon: MaterialSymbols.playArrow,
+        label: 'Ready to play',
+        detail: stage == GalleryScanStage.done
+            ? '${formatCount(progress.total)} ready'
+            : 'Sorting',
+        state: switch (stage) {
+          GalleryScanStage.finalizing => _StepState.active,
+          GalleryScanStage.done => _StepState.done,
+          _ => _StepState.waiting,
+        },
+      ),
+    ];
+
+    final tokens = context.tokens;
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (var index = 0; index < steps.length; index++) ...[
+          if (index > 0)
+            Divider(
+              height: 1,
+              indent: 38,
+              color: tokens.outlineVariant.withValues(alpha: 0.22),
+            ),
+          steps[index],
+        ],
+      ],
+    );
+  }
+}
 
 class _ScanStep extends StatelessWidget {
   const _ScanStep({
@@ -385,34 +566,28 @@ class _ScanStep extends StatelessWidget {
     final tokens = context.tokens;
     final isActive = state == _StepState.active;
     final isDone = state == _StepState.done;
-    final color = isActive
-        ? tokens.accent
-        : isDone
-        ? tokens.onSurface
-        : tokens.onSurfaceVariant;
 
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: ReelVaultTokens.gutterSm),
+      padding: const EdgeInsets.symmetric(
+        horizontal: ReelVaultTokens.gutterSm,
+        vertical: 10,
+      ),
       child: Row(
         children: [
           SizedBox(
-            width: 28,
-            height: 28,
-            child: isActive
-                ? Padding(
-                    padding: const EdgeInsets.all(5),
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: tokens.accent,
-                    ),
-                  )
-                : Icon(
-                    isDone ? MaterialSymbols.checkCircleFilled : icon,
-                    size: 22,
-                    color: isDone ? tokens.accent : color,
-                  ),
+            width: 22,
+            height: 22,
+            // The ring above already animates; a second spinner in the row
+            // froze on a single frame and read as a stray dot.
+            child: Icon(
+              isDone ? MaterialSymbols.checkCircleFilled : icon,
+              size: 19,
+              color: isDone || isActive
+                  ? tokens.accent
+                  : tokens.onSurfaceVariant,
+            ),
           ),
-          const SizedBox(width: ReelVaultTokens.gutterMd),
+          const SizedBox(width: ReelVaultTokens.gutterSm),
           Expanded(
             child: Text(
               label,
@@ -423,6 +598,7 @@ class _ScanStep extends StatelessWidget {
               ),
             ),
           ),
+          const SizedBox(width: ReelVaultTokens.gutterSm),
           Text(
             detail,
             style: ReelVaultTypography.monoSm.copyWith(

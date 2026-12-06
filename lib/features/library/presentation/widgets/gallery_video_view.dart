@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
@@ -10,6 +11,13 @@ import 'package:video_player/video_player.dart';
 /// Plays a device video and exposes its controller so callers can drive their
 /// own scrubber. Falls back to the thumbnail when playback is unavailable
 /// (demo library, desktop, iCloud-only asset).
+///
+/// Starting a clip is deliberately defensive: a fast swipe can hand a page a
+/// controller whose decoder is still warming up, and `play()` before the
+/// texture is attached silently does nothing (the clip stays on its poster
+/// while the previous one is already paused). Every start therefore seeks,
+/// waits for the frame, calls `play()` and verifies a moment later that the
+/// clip is really running — retrying once instead of leaving a dead page.
 class GalleryVideoView extends StatefulWidget {
   const GalleryVideoView({
     super.key,
@@ -18,6 +26,7 @@ class GalleryVideoView extends StatefulWidget {
     this.paused = false,
     this.muted = false,
     this.loop = true,
+    this.speed = 1.0,
     this.showBackdrop = true,
     this.alwaysContain = false,
     this.fillScreen = false,
@@ -39,7 +48,14 @@ class GalleryVideoView extends StatefulWidget {
   /// True when the user tapped the clip to hold it on a frame.
   final bool paused;
   final bool muted;
+
+  /// Repeats the clip forever (the reel options sheet can turn this off).
   final bool loop;
+
+  /// Playback rate applied live, so a speed change in the options sheet is
+  /// audible on the clip that is already playing.
+  final double speed;
+
   final bool showBackdrop;
 
   /// Letterbox every clip (used by the landscape player) instead of filling
@@ -54,7 +70,7 @@ class GalleryVideoView extends StatefulWidget {
   final bool enableGestures;
 
   /// When false the controller is only created after [active] becomes true.
-  /// Offscreen Home cards use this so they do not initialize every video.
+  /// Reels uses this so offscreen pages never hold a decoder.
   final bool autoLoad;
   final bool showLoadingIndicator;
 
@@ -73,6 +89,8 @@ class GalleryVideoView extends StatefulWidget {
 class _GalleryVideoViewState extends State<GalleryVideoView>
     with WidgetsBindingObserver {
   VideoPlayerController? _controller;
+  Timer? _verifyTimer;
+  Timer? _retryTimer;
   bool _failed = false;
   bool _loading = false;
   bool _disposed = false;
@@ -91,20 +109,37 @@ class _GalleryVideoViewState extends State<GalleryVideoView>
     super.didUpdateWidget(oldWidget);
     if (oldWidget.video.id != widget.video.id) {
       _loadToken++;
+      _retryTimer?.cancel();
       _disposeController();
       _failed = false;
       _loading = false;
-      _needsRestart = false;
+      _needsRestart = true;
       if (widget.autoLoad || widget.active) _load();
       return;
     }
+
     final controller = _controller;
     if (controller == null) {
-      if (widget.active && !_failed && !_loading) _load();
+      // A clip whose first load failed (or that was only built offscreen) gets
+      // another chance as soon as it becomes the visible page.
+      final becameActive = widget.active && !oldWidget.active;
+      if ((widget.autoLoad || widget.active) &&
+          !_loading &&
+          (!_failed || becameActive)) {
+        _failed = false;
+        _load();
+      }
       return;
     }
+
     if (oldWidget.muted != widget.muted) {
-      controller.setVolume(widget.muted ? 0 : 1);
+      _setVolume(controller, widget.muted);
+    }
+    if (oldWidget.speed != widget.speed) {
+      _setSpeed(controller, widget.speed);
+    }
+    if (oldWidget.loop != widget.loop) {
+      _setLooping(controller, widget.loop);
     }
 
     if (oldWidget.active && !widget.active) {
@@ -114,11 +149,7 @@ class _GalleryVideoViewState extends State<GalleryVideoView>
     final wasPlaying = oldWidget.active && !oldWidget.paused;
     final shouldPlay = widget.active && !widget.paused;
     if (!wasPlaying && shouldPlay) {
-      if (_needsRestart) {
-        _needsRestart = false;
-        controller.seekTo(Duration.zero);
-      }
-      _play(controller);
+      _startPlayback(restart: _needsRestart);
     } else if (wasPlaying && !shouldPlay) {
       _pause(controller);
     }
@@ -132,8 +163,79 @@ class _GalleryVideoViewState extends State<GalleryVideoView>
   }
 
   void _pause(VideoPlayerController controller) {
-    controller.pause();
+    _verifyTimer?.cancel();
+    try {
+      controller.pause();
+    } catch (_) {
+      // The controller may be mid-teardown.
+    }
     PlaybackCoordinator.instance.release(controller);
+  }
+
+  void _setVolume(VideoPlayerController controller, bool muted) {
+    try {
+      controller.setVolume(muted ? 0 : 1);
+    } catch (_) {
+      // Controller already detached.
+    }
+  }
+
+  void _setSpeed(VideoPlayerController controller, double speed) {
+    try {
+      controller.setPlaybackSpeed(speed);
+    } catch (_) {
+      // Controller already detached.
+    }
+  }
+
+  void _setLooping(VideoPlayerController controller, bool loop) {
+    try {
+      controller.setLooping(loop);
+    } catch (_) {
+      // Controller already detached.
+    }
+  }
+
+  /// Starts the clip from its first frame (or resumes it) and makes sure it
+  /// really plays. Seeking first matters: after a non-looping clip reached its
+  /// end, `play()` alone leaves the player parked on the last frame.
+  Future<void> _startPlayback({bool restart = false}) async {
+    final controller = _controller;
+    if (controller == null) return;
+    _needsRestart = false;
+
+    final value = controller.value;
+    final atEnd =
+        value.duration > Duration.zero &&
+        value.position >= value.duration - const Duration(milliseconds: 150);
+    try {
+      if (restart || atEnd) {
+        await controller.seekTo(Duration.zero);
+      }
+    } catch (_) {
+      // A seek on a disposed controller is harmless; playback continues.
+    }
+
+    if (!mounted || _disposed) return;
+    if (!identical(controller, _controller)) return;
+    if (!widget.active || widget.paused) return;
+    _play(controller);
+    _verifyPlayback(controller);
+  }
+
+  /// `play()` can be dropped while the decoder is still attaching its texture
+  /// (common right after a swipe). One retry a moment later is what turns the
+  /// \"clip never opens until I pause and resume\" state into a playing clip.
+  void _verifyPlayback(VideoPlayerController controller) {
+    _verifyTimer?.cancel();
+    _verifyTimer = Timer(const Duration(milliseconds: 280), () {
+      if (!mounted || _disposed) return;
+      if (!identical(controller, _controller)) return;
+      if (!widget.active || widget.paused) return;
+      final value = controller.value;
+      if (!value.isInitialized || value.hasError) return;
+      if (!value.isPlaying) _play(controller);
+    });
   }
 
   /// Pulling down the notification shade or a quick-settings panel reports
@@ -145,7 +247,7 @@ class _GalleryVideoViewState extends State<GalleryVideoView>
     if (controller == null) return;
     switch (state) {
       case AppLifecycleState.resumed:
-        if (widget.active && !widget.paused) _play(controller);
+        if (widget.active && !widget.paused) _startPlayback();
       case AppLifecycleState.inactive:
         return;
       case AppLifecycleState.paused:
@@ -157,13 +259,21 @@ class _GalleryVideoViewState extends State<GalleryVideoView>
 
   Future<void> _load() async {
     if (_loading || _disposed) return;
-    _loading = true;
-    final token = ++_loadToken;
     if (!widget.video.isPlayable) {
-      _loading = false;
-      if (mounted) setState(() => _failed = true);
+      // Demo library / desktop: there is no file to decode, so show the
+      // poster. The rebuild is deferred because this can run from initState.
+      if (mounted && !_failed) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted || _failed) return;
+          setState(() => _failed = true);
+        });
+      }
       return;
     }
+    _loading = true;
+    final token = ++_loadToken;
+    var adopted = false;
+    VideoPlayerController? created;
     try {
       final preloaded = VideoPreloadCache.instance.take(widget.video.id);
       final VideoPlayerController controller;
@@ -172,34 +282,72 @@ class _GalleryVideoViewState extends State<GalleryVideoView>
       } else {
         final file = await widget.video.entity!.file;
         if (file == null) throw StateError('Video file is unavailable');
-        final created = VideoPlayerController.file(file);
+        created = VideoPlayerController.file(file);
         await created.initialize();
         controller = created;
       }
       if (_disposed || !mounted || token != _loadToken) {
+        _loading = false;
         await controller.dispose();
+        created = null;
         return;
       }
       await controller.setLooping(widget.loop);
       await controller.setVolume(widget.muted ? 0 : 1);
+      await controller.setPlaybackSpeed(widget.speed);
+      if (_disposed || !mounted || token != _loadToken) {
+        _loading = false;
+        await controller.dispose();
+        created = null;
+        return;
+      }
       _controller = controller;
+      adopted = true;
+      VideoPreloadCache.instance.claim(widget.video.id);
       _loading = false;
+      _failed = false;
       setState(() {});
       widget.onControllerReady?.call(controller);
-      if (widget.active && !widget.paused) _play(controller);
-    } catch (_) {
+      if (widget.active && !widget.paused) {
+        _startPlayback(restart: _needsRestart);
+      } else {
+        _pause(controller);
+      }
+    } catch (error) {
       _loading = false;
-      if (!mounted || token != _loadToken) return;
+      if (_disposed || !mounted || token != _loadToken) return;
       setState(() => _failed = true);
+      // One automatic retry: a decoder can be busy for a moment after a swipe
+      // or right after another clip was released.
+      _retryTimer?.cancel();
+      _retryTimer = Timer(const Duration(milliseconds: 360), () {
+        if (!mounted || _disposed || _loading) return;
+        _load();
+      });
+    } finally {
+      final local = created;
+      if (!adopted && local != null) {
+        try {
+          await local.dispose();
+        } catch (_) {
+          // Already detached.
+        }
+      }
     }
   }
 
   void _disposeController() {
     final controller = _controller;
     _controller = null;
+    _verifyTimer?.cancel();
+    VideoPreloadCache.instance.releaseClaim(widget.video.id);
     if (controller == null) return;
     PlaybackCoordinator.instance.release(controller);
-    controller.dispose();
+    try {
+      controller.dispose();
+    } catch (_) {
+      // Disposing a detached controller is a no-op we do not care about.
+    }
   }
 
   void _togglePlayback() {
@@ -224,6 +372,8 @@ class _GalleryVideoViewState extends State<GalleryVideoView>
   void dispose() {
     _disposed = true;
     _loadToken++;
+    _verifyTimer?.cancel();
+    _retryTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     _disposeController();
     super.dispose();
@@ -263,6 +413,27 @@ class _GalleryVideoViewState extends State<GalleryVideoView>
               width: 28,
               height: 28,
               child: CircularProgressIndicator(strokeWidth: 2),
+            ),
+          ),
+        if (widget.showLoadingIndicator && _failed)
+          Center(
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              decoration: BoxDecoration(
+                color: Colors.black.withValues(alpha: 0.55),
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: const Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.refresh_rounded, size: 16, color: Colors.white),
+                  SizedBox(width: 6),
+                  Text(
+                    'Tap to retry',
+                    style: TextStyle(color: Colors.white, fontSize: 12),
+                  ),
+                ],
+              ),
             ),
           ),
       ],

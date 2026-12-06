@@ -87,10 +87,6 @@ final class ReelsFeedNotifier extends Notifier<ReelsFeedState> {
     );
   }
 
-  void clearFocusedClip() {
-    if (state.focusedClipId == null) return;
-    state = state.copyWith(focusedClipId: null);
-  }
 }
 
 final reelsFeedNotifierProvider =
@@ -132,11 +128,29 @@ final reelsClipsProvider = Provider<List<ReelClipItem>>((ref) {
     ReelsSortMode.shuffle => trueShuffle(source, seed: feed.shuffleSeed),
   };
 
+  // A clip opened from Home, Search, Saved or Activity becomes the first clip
+  // of the feed instead of a page somewhere in the middle with unrelated
+  // clips above and below it. Swiping down continues with the same order and
+  // swiping up stops at the top, so the feed never feels shuffled around the
+  // clip the user picked.
+  final focused = feed.focusedClipId;
+  final anchored = focused == null ? ordered : _rotateTo(ordered, focused);
+
   return List<ReelClipItem>.unmodifiable([
-    for (final video in ordered)
+    for (final video in anchored)
       buildReelClip(video, library, interactions, scope: scope),
   ]);
 });
+
+/// Moves [clipId] to the front while keeping the rest of the order intact.
+List<GalleryVideo> _rotateTo(List<GalleryVideo> videos, String clipId) {
+  final index = videos.indexWhere((video) => video.id == clipId);
+  if (index <= 0) return videos;
+  return [
+    ...videos.sublist(index),
+    ...videos.sublist(0, index),
+  ];
+}
 
 ReelClipItem buildReelClip(
   GalleryVideo video,

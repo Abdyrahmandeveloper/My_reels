@@ -5,7 +5,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:my_reels/core/icons/material_symbols.dart';
 import 'package:my_reels/features/folders/presentation/folder_profile_screen.dart';
+import 'package:my_reels/features/library/domain/gallery_models.dart';
 import 'package:my_reels/features/library/presentation/interactions_notifier.dart';
+import 'package:my_reels/features/library/presentation/playback_prefs_notifier.dart';
 import 'package:my_reels/features/library/presentation/watch_history_notifier.dart';
 import 'package:my_reels/features/library/presentation/widgets/gallery_video_view.dart';
 import 'package:my_reels/features/library/presentation/widgets/media_thumbnail.dart';
@@ -17,6 +19,7 @@ import 'package:my_reels/features/video_actions/presentation/reels_more_options_
 import 'package:my_reels/features/video_actions/presentation/share_video.dart';
 import 'package:my_reels/features/video_actions/presentation/video_details_sheet.dart';
 import 'package:my_reels/theme/reel_vault_tokens.dart';
+import 'package:video_player/video_player.dart';
 
 class ReelPostCard extends ConsumerWidget {
   const ReelPostCard({super.key, required this.clip, this.active = true});
@@ -157,6 +160,7 @@ class _PostVideoPreview extends ConsumerStatefulWidget {
 
 class _PostVideoPreviewState extends ConsumerState<_PostVideoPreview> {
   ScrollPosition? _scrollPosition;
+  VideoPlayerController? _controller;
   bool _subscribed = false;
   bool _visible = false;
   bool _updateScheduled = false;
@@ -175,6 +179,11 @@ class _PostVideoPreviewState extends ConsumerState<_PostVideoPreview> {
   @override
   void didUpdateWidget(_PostVideoPreview oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.clip.id != widget.clip.id) {
+      // A recycled card: the old player is being disposed by its own widget,
+      // so drop the reference before the badge can listen to it again.
+      _controller = null;
+    }
     if (oldWidget.active != widget.active) _scheduleVisibilityCheck();
   }
 
@@ -219,6 +228,7 @@ class _PostVideoPreviewState extends ConsumerState<_PostVideoPreview> {
     final tokens = context.tokens;
     final clip = widget.clip;
     final play = widget.active && _visible;
+    final playback = ref.watch(playbackPrefsProvider);
 
     return AspectRatio(
       aspectRatio: clip.video.feedAspectRatio,
@@ -238,17 +248,28 @@ class _PostVideoPreviewState extends ConsumerState<_PostVideoPreview> {
                   video: clip.video,
                   active: play,
                   muted: clip.isMuted,
+                  speed: playback.speed,
+                  loop: playback.loop,
                   autoLoad: false,
                   enableGestures: false,
                   showLoadingIndicator: false,
                   showPlayIcon: false,
+                  onControllerReady: (controller) {
+                    if (!mounted || identical(_controller, controller)) return;
+                    setState(() => _controller = controller);
+                  },
                 ),
               ),
             ),
             Positioned(
               top: ReelVaultTokens.gutterMd,
               right: ReelVaultTokens.gutterMd,
-              child: _FrostedDurationBadge(label: clip.video.durationLabel),
+              // A countdown instead of the clip length: while the card plays
+              // this is the time left, not the time it started with.
+              child: _FrostedCountdownBadge(
+                controller: _controller,
+                fallback: clip.video.duration,
+              ),
             ),
             Positioned(
               top: ReelVaultTokens.gutterMd,
@@ -304,13 +325,42 @@ class _OrientationBadge extends StatelessWidget {
   }
 }
 
-class _FrostedDurationBadge extends StatelessWidget {
-  const _FrostedDurationBadge({required this.label});
+class _FrostedCountdownBadge extends StatelessWidget {
+  const _FrostedCountdownBadge({
+    required this.controller,
+    required this.fallback,
+  });
 
-  final String label;
+  final VideoPlayerController? controller;
+  final Duration fallback;
 
   @override
   Widget build(BuildContext context) {
+    final controller = this.controller;
+    if (controller == null || !controller.value.isInitialized) {
+      return _badge(context, formatClockLabel(fallback), counting: false);
+    }
+    return ValueListenableBuilder<VideoPlayerValue>(
+      valueListenable: controller,
+      builder: (context, value, _) {
+        final duration = value.duration.inMilliseconds > 0
+            ? value.duration
+            : fallback;
+        final remaining = duration - value.position;
+        return _badge(
+          context,
+          formatClockLabel(remaining.isNegative ? Duration.zero : remaining),
+          counting: value.isPlaying,
+        );
+      },
+    );
+  }
+
+  Widget _badge(
+    BuildContext context,
+    String label, {
+    required bool counting,
+  }) {
     final tokens = context.tokens;
 
     return RepaintBoundary(
@@ -325,7 +375,18 @@ class _FrostedDurationBadge extends StatelessWidget {
                 horizontal: ReelVaultTokens.gutterSm,
                 vertical: ReelVaultTokens.gutterXs,
               ),
-              child: Text(label, style: ReelVaultTypography.monoSm),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    MaterialSymbols.timer,
+                    size: 13,
+                    color: counting ? tokens.accent : tokens.onSurface,
+                  ),
+                  const SizedBox(width: ReelVaultTokens.gutterXs),
+                  Text(label, style: ReelVaultTypography.monoSm),
+                ],
+              ),
             ),
           ),
         ),

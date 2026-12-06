@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:my_reels/core/icons/material_symbols.dart';
+import 'package:my_reels/features/library/presentation/playback_prefs_notifier.dart';
 import 'package:my_reels/core/widgets/my_reels_sheet.dart';
 import 'package:my_reels/core/widgets/pressable_scale.dart';
 import 'package:my_reels/features/video_actions/domain/video_action_models.dart';
@@ -28,7 +30,7 @@ Future<void> showReelsMoreOptionsSheet(
   );
 }
 
-class _ReelsMoreOptionsSheet extends StatefulWidget {
+class _ReelsMoreOptionsSheet extends ConsumerStatefulWidget {
   const _ReelsMoreOptionsSheet({
     required this.info,
     this.onToggleSave,
@@ -44,15 +46,13 @@ class _ReelsMoreOptionsSheet extends StatefulWidget {
   final VoidCallback? onShare;
 
   @override
-  State<_ReelsMoreOptionsSheet> createState() => _ReelsMoreOptionsSheetState();
+  ConsumerState<_ReelsMoreOptionsSheet> createState() =>
+      _ReelsMoreOptionsSheetState();
 }
 
-class _ReelsMoreOptionsSheetState extends State<_ReelsMoreOptionsSheet> {
-  static const List<String> _speeds = ['0.5x', '1.0x', '1.5x', '2.0x'];
-
+class _ReelsMoreOptionsSheetState
+    extends ConsumerState<_ReelsMoreOptionsSheet> {
   late bool _saved;
-  bool _loopOn = true;
-  int _speedIndex = 1;
 
   @override
   void initState() {
@@ -82,6 +82,7 @@ class _ReelsMoreOptionsSheetState extends State<_ReelsMoreOptionsSheet> {
   @override
   Widget build(BuildContext context) {
     final tokens = context.tokens;
+    final playback = ref.watch(playbackPrefsProvider);
 
     return MyReelsSheet(
       children: [
@@ -133,27 +134,33 @@ class _ReelsMoreOptionsSheetState extends State<_ReelsMoreOptionsSheet> {
                 _OptionRow(
                   icon: MaterialSymbols.speed,
                   title: 'Playback Speed',
+                  subtitle: 'Applies to the clip playing now',
                   trailing: Text(
-                    _speeds[_speedIndex],
+                    playback.speedLabel,
                     style: ReelVaultTypography.monoSm.copyWith(
                       color: tokens.accent,
                     ),
                   ),
-                  onTap: () => setState(
-                    () => _speedIndex = (_speedIndex + 1) % _speeds.length,
-                  ),
+                  // Writes straight to the player preference, so the video
+                  // behind the sheet changes speed on the same tap instead of
+                  // waiting for the next clip.
+                  onTap: () =>
+                      ref.read(playbackPrefsProvider.notifier).cycleSpeed(),
                 ),
                 _OptionDivider(tokens: tokens),
                 _OptionRow(
                   icon: MaterialSymbols.repeat,
                   title: 'Loop Video',
+                  subtitle: playback.loop
+                      ? 'Restarts automatically'
+                      : 'Stops on the last frame',
                   trailing: Container(
                     padding: const EdgeInsets.symmetric(
                       horizontal: ReelVaultTokens.gutterSm,
                       vertical: ReelVaultTokens.gutterXs,
                     ),
                     decoration: BoxDecoration(
-                      color: _loopOn
+                      color: playback.loop
                           ? tokens.accent.withValues(alpha: 0.2)
                           : tokens.surfaceContainerHighest,
                       borderRadius: BorderRadius.circular(
@@ -161,15 +168,16 @@ class _ReelsMoreOptionsSheetState extends State<_ReelsMoreOptionsSheet> {
                       ),
                     ),
                     child: Text(
-                      _loopOn ? 'ON' : 'OFF',
+                      playback.loop ? 'ON' : 'OFF',
                       style: ReelVaultTypography.monoSm.copyWith(
-                        color: _loopOn
+                        color: playback.loop
                             ? tokens.accent
                             : tokens.onSurfaceVariant,
                       ),
                     ),
                   ),
-                  onTap: () => setState(() => _loopOn = !_loopOn),
+                  onTap: () =>
+                      ref.read(playbackPrefsProvider.notifier).toggleLoop(),
                 ),
                 _OptionDivider(tokens: tokens),
                 _OptionRow(
@@ -270,10 +278,12 @@ class _OptionRow extends StatelessWidget {
     required this.title,
     required this.trailing,
     required this.onTap,
+    this.subtitle,
   });
 
   final IconData icon;
   final String title;
+  final String? subtitle;
   final Widget trailing;
   final VoidCallback onTap;
 
@@ -293,7 +303,22 @@ class _OptionRow extends StatelessWidget {
           children: [
             Icon(icon, size: 22, color: tokens.onSurface),
             const SizedBox(width: ReelVaultTokens.gutterMd),
-            Expanded(child: Text(title, style: ReelVaultTypography.titleMd)),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(title, style: ReelVaultTypography.titleMd),
+                  if (subtitle != null)
+                    Text(
+                      subtitle!,
+                      style: ReelVaultTypography.labelSm.copyWith(
+                        color: tokens.onSurfaceVariant,
+                      ),
+                    ),
+                ],
+              ),
+            ),
             trailing,
           ],
         ),

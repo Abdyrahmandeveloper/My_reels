@@ -1,8 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:my_reels/core/icons/material_symbols.dart';
-import 'package:my_reels/core/navigation/app_nav.dart';
-import 'package:my_reels/features/reels_feed/presentation/reels_feed_notifier.dart';
+import 'package:my_reels/features/reels_feed/presentation/reel_scope_viewer.dart';
 import 'package:my_reels/features/saved_clips/domain/saved_clips_models.dart';
 import 'package:my_reels/features/saved_clips/presentation/saved_clips_notifier.dart';
 import 'package:my_reels/theme/reel_vault_tokens.dart';
@@ -18,6 +17,9 @@ class SavedHeaderBar extends ConsumerWidget {
     );
     final selectedFilter = ref.watch(
       savedClipsNotifierProvider.select((s) => s.selectedFilter),
+    );
+    final tiles = ref.watch(
+      savedClipsNotifierProvider.select((s) => s.visibleTiles),
     );
 
     return ColoredBox(
@@ -60,14 +62,12 @@ class SavedHeaderBar extends ConsumerWidget {
                     label: 'Play All',
                     child: GestureDetector(
                       behavior: HitTestBehavior.opaque,
-                      onTap: () {
-                        ref
-                            .read(reelsFeedNotifierProvider.notifier)
-                            .openFolder(selectedFilter.reelsScope);
-                        ref
-                            .read(appNavTabProvider.notifier)
-                            .selectTab(AppNavTab.reels);
-                      },
+                      onTap: () => ReelScopeViewer.open(
+                        context,
+                        ids: [for (final tile in tiles) tile.id],
+                        title: selectedFilter.label,
+                        scope: selectedFilter.reelsScope,
+                      ),
                       child: DecoratedBox(
                         decoration: BoxDecoration(
                           color: tokens.accent,

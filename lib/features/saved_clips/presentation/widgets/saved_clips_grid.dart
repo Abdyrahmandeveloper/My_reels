@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:my_reels/core/icons/material_symbols.dart';
 import 'package:my_reels/features/library/presentation/widgets/media_thumbnail.dart';
-import 'package:my_reels/features/reels_feed/presentation/open_video_as_reel.dart';
+import 'package:my_reels/features/reels_feed/presentation/reel_scope_viewer.dart';
 import 'package:my_reels/features/saved_clips/domain/saved_clips_models.dart';
 import 'package:my_reels/features/saved_clips/presentation/saved_clips_notifier.dart';
 import 'package:my_reels/theme/reel_vault_tokens.dart';
@@ -35,6 +35,10 @@ class SavedClipsGrid extends ConsumerWidget {
       );
     }
 
+    // The whole visible scope travels with the viewer, so swiping inside a
+    // saved clip walks only the saved clips — never the main library feed.
+    final ids = [for (final tile in tiles) tile.id];
+
     return CustomScrollView(
       slivers: [
         SliverPadding(
@@ -49,6 +53,8 @@ class SavedClipsGrid extends ConsumerWidget {
             ),
             itemBuilder: (context, index) => _SavedClipGridTile(
               tile: tiles[index],
+              ids: ids,
+              title: selectedFilter.label,
               scope: selectedFilter.reelsScope,
             ),
           ),
@@ -59,9 +65,16 @@ class SavedClipsGrid extends ConsumerWidget {
 }
 
 class _SavedClipGridTile extends ConsumerWidget {
-  const _SavedClipGridTile({required this.tile, required this.scope});
+  const _SavedClipGridTile({
+    required this.tile,
+    required this.ids,
+    required this.title,
+    required this.scope,
+  });
 
   final SavedClipTile tile;
+  final List<String> ids;
+  final String title;
   final String scope;
 
   @override
@@ -82,7 +95,13 @@ class _SavedClipGridTile extends ConsumerWidget {
       label: tile.title,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: () => openVideoAsReel(ref, videoId: tile.id, folderId: scope),
+        onTap: () => ReelScopeViewer.open(
+          context,
+          ids: ids,
+          title: title,
+          startId: tile.id,
+          scope: scope,
+        ),
         child: ColoredBox(
           color: tokens.surfaceContainer,
           child: Stack(

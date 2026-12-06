@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:my_reels/core/icons/material_symbols.dart';
 import 'package:my_reels/features/library/domain/gallery_models.dart';
 import 'package:my_reels/features/library/presentation/interactions_notifier.dart';
+import 'package:my_reels/features/library/presentation/playback_prefs_notifier.dart';
 import 'package:my_reels/features/library/presentation/widgets/gallery_video_view.dart';
 import 'package:my_reels/features/library/presentation/widgets/media_thumbnail.dart';
 import 'package:my_reels/features/reels_feed/domain/reels_feed_models.dart';
@@ -117,6 +118,7 @@ class _LandscapeReelViewerState extends ConsumerState<LandscapeReelViewer> {
     final isMuted = clip.isMuted;
     final isLiked = interactions.isLiked(clip.id);
     final isSaved = interactions.isSaved(clip.id);
+    final playback = ref.watch(playbackPrefsProvider);
     final controller = _controller;
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
@@ -135,6 +137,8 @@ class _LandscapeReelViewerState extends ConsumerState<LandscapeReelViewer> {
               video: clip.video,
               active: !_paused,
               muted: isMuted,
+              speed: playback.speed,
+              loop: playback.loop,
               alwaysContain: true,
               enableTapToggle: false,
               onControllerReady: (value) {

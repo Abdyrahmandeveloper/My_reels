@@ -7,6 +7,8 @@ import 'package:my_reels/core/playback/playback_coordinator.dart';
 import 'package:my_reels/features/folders/presentation/folder_profile_screen.dart';
 import 'package:my_reels/features/library/domain/gallery_models.dart';
 import 'package:my_reels/features/library/presentation/interactions_notifier.dart';
+import 'package:my_reels/features/library/presentation/playback_prefs_notifier.dart';
+import 'package:my_reels/features/library/presentation/video_preload_cache.dart';
 import 'package:my_reels/features/library/presentation/watch_history_notifier.dart';
 import 'package:my_reels/features/library/presentation/widgets/gallery_video_view.dart';
 import 'package:my_reels/features/library/presentation/widgets/media_thumbnail.dart';
@@ -39,6 +41,14 @@ class _ReelsClipPageState extends ConsumerState<ReelsClipPage> {
   @override
   void didUpdateWidget(ReelsClipPage oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.clip.id != widget.clip.id) {
+      // The page now shows a different clip: forget the old controller, the
+      // player below owns it and disposes it with its own widget.
+      _controller = null;
+      _controllerClipId = null;
+      _paused = false;
+      _speedBoost = false;
+    }
     if (oldWidget.isActive && !widget.isActive) {
       // Swiping away, changing tabs or pushing a route must silence this clip
       // immediately, otherwise its audio keeps playing from another screen.
@@ -61,7 +71,13 @@ class _ReelsClipPageState extends ConsumerState<ReelsClipPage> {
 
   void _handleControllerReady(String clipId, VideoPlayerController controller) {
     if (!mounted) return;
-    controller.setPlaybackSpeed(_speedBoost ? 2.0 : 1.0);
+    final playback = ref.read(playbackPrefsProvider);
+    try {
+      controller.setPlaybackSpeed(_speedBoost ? 2.0 : playback.speed);
+      controller.setLooping(playback.loop);
+    } catch (_) {
+      // The controller can be torn down between load and this callback.
+    }
     if (_paused || !widget.isActive) {
       controller.pause();
       PlaybackCoordinator.instance.release(controller);
@@ -75,13 +91,9 @@ class _ReelsClipPageState extends ConsumerState<ReelsClipPage> {
 
   void _setSpeedBoost(bool boost) {
     if (_speedBoost == boost) return;
-    _speedBoost = boost;
-    try {
-      _controller?.setPlaybackSpeed(boost ? 2.0 : 1.0);
-    } catch (_) {
-      // The controller can be torn down between pointer down and up.
-    }
-    if (mounted) setState(() {});
+    // The speed is handed to the player as a widget value, so this rebuild is
+    // what applies (and later restores) the hold-to-speed-up rate.
+    if (mounted) setState(() => _speedBoost = boost);
   }
 
   /// A tap is a pure play/pause toggle: nothing else happens on tap, so a
@@ -113,12 +125,9 @@ class _ReelsClipPageState extends ConsumerState<ReelsClipPage> {
   @override
   Widget build(BuildContext context) {
     final clip = widget.clip;
-
-    if (_controllerClipId != null && _controllerClipId != clip.id) {
-      _controller = null;
-      _controllerClipId = null;
-    }
-    final controller = _controller;
+    final playback = ref.watch(playbackPrefsProvider);
+    final speed = _speedBoost ? 2.0 : playback.speed;
+    final controller = _controllerClipId == clip.id ? _controller : null;
 
     return Stack(
       fit: StackFit.expand,
@@ -128,12 +137,18 @@ class _ReelsClipPageState extends ConsumerState<ReelsClipPage> {
           active: widget.isActive,
           paused: _paused,
           muted: clip.isMuted,
+          speed: speed,
+          loop: playback.loop,
           fillScreen: true,
           // Every clip is shown whole: wide and square videos are letterboxed
           // instead of being zoomed until their edges are cropped away.
           alwaysContain: true,
           enableTapToggle: false,
           enableGestures: false,
+          // Only the visible reel holds a decoder: offscreen pages stay on
+          // their poster so a phone never runs out of players, which is what
+          // left some clips stuck on a black frame.
+          autoLoad: false,
           showLoadingIndicator: false,
           showPlayIcon: false,
           onControllerReady: (controller) =>
@@ -505,6 +520,7 @@ class _ReelsActionRail extends ConsumerWidget {
     );
     if (!confirmed || !context.mounted) return;
     ref.read(interactionsProvider.notifier).hide(clip.id);
+    VideoPreloadCache.instance.forget(clip.id);
   }
 
   Future<void> _openMoreOptions(BuildContext context, WidgetRef ref) {

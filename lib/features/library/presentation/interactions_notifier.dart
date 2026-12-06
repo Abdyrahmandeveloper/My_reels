@@ -92,6 +92,11 @@ final class InteractionsNotifier extends Notifier<InteractionsState> {
   static const String _hiddenKey = 'interactions.hidden';
   static const String _renamedKey = 'interactions.renamed';
   static const String _tagsKey = 'interactions.tags';
+  static const String _eventsKey = 'interactions.events';
+
+  /// The activity feed is a history, so it is capped instead of growing with
+  /// the library forever. Newest events are kept.
+  static const int _maxEvents = 500;
 
   @override
   InteractionsState build() {
@@ -103,7 +108,41 @@ final class InteractionsNotifier extends Notifier<InteractionsState> {
       hiddenIds: store.readStringSet(_hiddenKey),
       renamed: store.readStringMap(_renamedKey),
       tags: store.readStringListMap(_tagsKey),
+      events: _readEvents(store),
     );
+  }
+
+  /// Activity used to live only in memory, so every app start showed an empty
+  /// "No activity yet" screen. It is now stored next to likes and saves.
+  static List<InteractionEvent> _readEvents(LocalStore store) {
+    final raw = store.read(_eventsKey);
+    if (raw is! List) return const [];
+    final events = <InteractionEvent>[];
+    for (final item in raw) {
+      if (item is! Map) continue;
+      final videoId = item['videoId'];
+      final kindName = item['kind'];
+      final atMs = item['at'];
+      if (videoId is! String || kindName is! String || atMs is! num) continue;
+      InteractionKind? kind;
+      for (final candidate in InteractionKind.values) {
+        if (candidate.name == kindName) {
+          kind = candidate;
+          break;
+        }
+      }
+      if (kind == null) continue;
+      final tag = item['tag'];
+      events.add(
+        InteractionEvent(
+          videoId: videoId,
+          kind: kind,
+          at: DateTime.fromMillisecondsSinceEpoch(atMs.toInt()),
+          tag: tag is String ? tag : null,
+        ),
+      );
+    }
+    return events;
   }
 
   void _persist() {
@@ -114,6 +153,15 @@ final class InteractionsNotifier extends Notifier<InteractionsState> {
     store.write(_hiddenKey, state.hiddenIds.toList());
     store.write(_renamedKey, state.renamed);
     store.write(_tagsKey, state.tags);
+    store.write(_eventsKey, [
+      for (final event in state.events.take(_maxEvents))
+        {
+          'videoId': event.videoId,
+          'kind': event.kind.name,
+          'at': event.at.millisecondsSinceEpoch,
+          if (event.tag != null) 'tag': event.tag,
+        },
+    ]);
   }
 
   void toggleLike(String videoId) {

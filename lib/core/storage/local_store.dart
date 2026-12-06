@@ -110,6 +110,11 @@ class LocalStore {
     return value is num ? value.toInt() : fallback;
   }
 
+  double readDouble(String key, {double fallback = 0}) {
+    final value = read(key);
+    return value is num ? value.toDouble() : fallback;
+  }
+
   /// Stores [value] as JSON. Passing null removes the value.
   void write(String key, Object? value) {
     if (value == null) {

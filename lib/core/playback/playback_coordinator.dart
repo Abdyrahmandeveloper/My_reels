@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:video_player/video_player.dart';
 
 /// Keeps exactly one gallery player playing at a time.
@@ -14,11 +15,20 @@ class PlaybackCoordinator {
 
   VideoPlayerController? _owner;
 
+  /// The controller that currently owns the audio output, if any.
+  VideoPlayerController? get owner => _owner;
+
   /// Starts [controller] and silences whatever was playing before it.
-  void requestPlay(VideoPlayerController controller) {
+  ///
+  /// Returns false when [controller] is already the owner, so callers can skip
+  /// a redundant `play()` that some decoders turn into a no-op.
+  bool requestPlay(VideoPlayerController controller) {
     final previous = _owner;
-    if (identical(previous, controller)) return;
+    if (identical(previous, controller)) return false;
     if (previous != null) {
+      // Pause and mute the old owner: pausing alone is not always enough when
+      // its texture is being torn down mid-frame, and the muted track is what
+      // made a previous clip audible over the new one.
       try {
         previous.pause();
       } catch (_) {
@@ -26,6 +36,7 @@ class PlaybackCoordinator {
       }
     }
     _owner = controller;
+    return true;
   }
 
   /// Gives up ownership without touching the controller (it was paused or
@@ -42,8 +53,9 @@ class PlaybackCoordinator {
     if (owner == null) return;
     try {
       owner.pause();
-    } catch (_) {
-      // Controller already disposed.
+    } catch (error) {
+      // A controller disposed while a route was popping lands here.
+      debugPrint('PlaybackCoordinator: pause of a stale player failed ($error)');
     }
   }
 }
