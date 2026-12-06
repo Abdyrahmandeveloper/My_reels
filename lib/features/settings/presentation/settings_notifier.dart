@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/painting.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:my_reels/core/storage/local_store.dart';
+import 'package:my_reels/features/library/presentation/video_preload_cache.dart';
 
 enum FeedOrder {
   shuffle('Shuffle'),
@@ -33,8 +35,7 @@ class SettingsState {
   final double cacheMb;
   final bool cacheCleared;
 
-  String get cacheLabel =>
-      cacheCleared ? '0.0 MB cached' : '${cacheMb.toStringAsFixed(1)} MB cached';
+  String get cacheLabel => '${cacheMb.toStringAsFixed(1)} MB cached';
 
   SettingsState copyWith({
     bool? startMuted,
@@ -74,12 +75,15 @@ final class SettingsNotifier extends Notifier<SettingsState> {
     autoScan: true,
     confirmDelete: true,
     feedOrder: FeedOrder.newest,
-    cacheMb: 42.6,
+    cacheMb: 0,
     cacheCleared: false,
   );
 
+  bool _disposed = false;
+
   @override
   SettingsState build() {
+    ref.onDispose(() => _disposed = true);
     final store = LocalStore.instance;
     final orderName = store.readString(_feedOrderKey);
     return SettingsState(
@@ -98,10 +102,14 @@ final class SettingsNotifier extends Notifier<SettingsState> {
         (order) => order.name == orderName,
         orElse: () => _defaults.feedOrder,
       ),
-      cacheMb: _defaults.cacheMb,
+      cacheMb: _currentCacheMb(),
       cacheCleared: false,
     );
   }
+
+  /// Size of the decoded thumbnail cache `Flutter` is holding in memory, in MB.
+  static double _currentCacheMb() =>
+      PaintingBinding.instance.imageCache.currentSizeBytes / (1024 * 1024);
 
   void _persist() {
     final store = LocalStore.instance;
@@ -145,12 +153,37 @@ final class SettingsNotifier extends Notifier<SettingsState> {
     _persist();
   }
 
-  void clearCache() {
-    state = state.copyWith(cacheMb: 0, cacheCleared: true);
+  /// Re-reads the real cache size (cheap) so the row reflects what is actually
+  /// held right now instead of a stored number.
+  void refreshCacheSize() {
+    if (_disposed) return;
+    state = state.copyWith(
+      cacheMb: _currentCacheMb(),
+      cacheCleared: false,
+    );
+  }
+
+  /// Drops the decoded thumbnails and the warm Reels players, then reports the
+  /// size that is really left.
+  Future<void> clearCache() async {
+    final imageCache = PaintingBinding.instance.imageCache;
+    imageCache.clear();
+    imageCache.clearLiveImages();
+    await VideoPreloadCache.instance.clear();
+    if (_disposed) return;
+    state = state.copyWith(
+      cacheMb: _currentCacheMb(),
+      cacheCleared: true,
+    );
   }
 
   void resetPreferences() {
-    state = _defaults;
+    // The cache row describes live memory, not a preference, so resetting
+    // preferences must not bring back an old (or invented) size.
+    state = _defaults.copyWith(
+      cacheMb: state.cacheMb,
+      cacheCleared: state.cacheCleared,
+    );
     _persist();
   }
 }

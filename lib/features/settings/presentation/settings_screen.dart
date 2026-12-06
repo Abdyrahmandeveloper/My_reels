@@ -221,40 +221,7 @@ class SettingsScreen extends ConsumerWidget {
                                 .toggleConfirmDelete(),
                           ),
                         ),
-                        _SettingsRow(
-                          icon: MaterialSymbols.cached,
-                          title: 'Thumbnail Cache',
-                          subtitle: settings.cacheLabel,
-                          monoSubtitle: true,
-                          trailing: PressableScale(
-                            onTap: settings.cacheCleared
-                                ? null
-                                : () => ref
-                                      .read(settingsNotifierProvider.notifier)
-                                      .clearCache(),
-                            child: Opacity(
-                              opacity: settings.cacheCleared ? 0.6 : 1,
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: ReelVaultTokens.gutterMd,
-                                  vertical: ReelVaultTokens.gutterXs,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: tokens.surfaceContainerHigh,
-                                  borderRadius: BorderRadius.circular(
-                                    ReelVaultTokens.radiusFull,
-                                  ),
-                                ),
-                                child: Text(
-                                  settings.cacheCleared ? 'Cleared' : 'Clear',
-                                  style: ReelVaultTypography.labelMd.copyWith(
-                                    color: tokens.onSurface,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
+                        const _ThumbnailCacheRow(),
                         const _SectionDivider(),
                         PressableScale(
                           onTap: () {
@@ -435,6 +402,80 @@ class _LibrarySummaryStrip extends ConsumerWidget {
               style: ReelVaultTypography.labelSm.copyWith(color: tokens.accent),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ThumbnailCacheRow extends ConsumerStatefulWidget {
+  const _ThumbnailCacheRow();
+
+  @override
+  ConsumerState<_ThumbnailCacheRow> createState() =>
+      _ThumbnailCacheRowState();
+}
+
+class _ThumbnailCacheRowState extends ConsumerState<_ThumbnailCacheRow> {
+  bool _clearing = false;
+
+  @override
+  void initState() {
+    super.initState();
+    // The row must show what is in memory right now, not the value from the
+    // last time settings was opened.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      ref.read(settingsNotifierProvider.notifier).refreshCacheSize();
+    });
+  }
+
+  Future<void> _clear() async {
+    if (_clearing) return;
+    setState(() => _clearing = true);
+    try {
+      await ref.read(settingsNotifierProvider.notifier).clearCache();
+    } finally {
+      if (mounted) setState(() => _clearing = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.tokens;
+    final cache = ref.watch(settingsNotifierProvider);
+    final disabled = _clearing || cache.cacheCleared;
+
+    return _SettingsRow(
+      icon: MaterialSymbols.cached,
+      title: 'Thumbnail Cache',
+      subtitle: _clearing ? 'Clearing thumbnails and Reels preload' : cache.cacheLabel,
+      monoSubtitle: true,
+      trailing: PressableScale(
+        onTap: disabled ? null : _clear,
+        semanticLabel: 'Clear thumbnail cache',
+        child: Opacity(
+          opacity: disabled ? 0.6 : 1,
+          child: Container(
+            padding: const EdgeInsets.symmetric(
+              horizontal: ReelVaultTokens.gutterMd,
+              vertical: ReelVaultTokens.gutterXs,
+            ),
+            decoration: BoxDecoration(
+              color: tokens.surfaceContainerHigh,
+              borderRadius: BorderRadius.circular(ReelVaultTokens.radiusFull),
+            ),
+            child: Text(
+              _clearing
+                  ? 'Clearing'
+                  : cache.cacheCleared
+                  ? 'Cleared'
+                  : 'Clear',
+              style: ReelVaultTypography.labelMd.copyWith(
+                color: tokens.onSurface,
+              ),
+            ),
+          ),
         ),
       ),
     );
