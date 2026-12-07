@@ -128,10 +128,7 @@ class _ReelsFeedScreenState extends ConsumerState<ReelsFeedScreen>
         final target = index + offset;
         if (target < 0 || target >= clips.length) continue;
         final clip = clips[target];
-        VideoPreloadCache.instance.preload(
-          clip.video,
-          muted: clip.isMuted,
-        );
+        VideoPreloadCache.instance.preload(clip.video, muted: clip.isMuted);
       }
     });
   }
@@ -286,7 +283,7 @@ class ReelsSnapScrollPhysics extends PageScrollPhysics {
     // A real flick always advances exactly one clip, even when the finger only
     // travelled a few pixels. This is what makes the feed feel instant.
     double targetPage;
-    if (velocity.abs() > 120) {
+    if (velocity.abs() > 80) {
       final nearest = velocity > 0 ? page.ceilToDouble() : page.floorToDouble();
       targetPage = nearest == page ? page + (velocity > 0 ? 1 : -1) : nearest;
     } else {
@@ -300,16 +297,19 @@ class ReelsSnapScrollPhysics extends PageScrollPhysics {
       return null;
     }
 
+    // A very stiff, light spring: the next clip drops into place almost the
+    // moment the finger leaves the screen instead of gliding to it. The loose
+    // velocity clamp keeps a hard flick from being damped down to a crawl.
     return ScrollSpringSimulation(
       SpringDescription.withDampingRatio(
-        mass: 0.18,
-        stiffness: 1400,
+        mass: 0.08,
+        stiffness: 4200,
         ratio: 1.0,
       ),
       position.pixels,
       target,
-      velocity.clamp(-12000.0, 12000.0),
-      tolerance: const Tolerance(distance: 0.25, velocity: 12),
+      velocity.clamp(-24000.0, 24000.0),
+      tolerance: const Tolerance(distance: 0.05, velocity: 6),
     );
   }
 }

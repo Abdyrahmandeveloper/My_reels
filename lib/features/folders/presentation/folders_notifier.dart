@@ -9,6 +9,10 @@ final class FoldersNotifier extends Notifier<FoldersState> {
   FolderFilterMode _filter = FolderFilterMode.all;
   String? _openFolderId;
 
+  /// Layout of the album grid; kept in a field so a library rescan does not
+  /// throw the user back into grid view.
+  bool _gridView = true;
+
   @override
   FoldersState build() {
     final libraryState = ref.watch(libraryProvider);
@@ -20,6 +24,7 @@ final class FoldersNotifier extends Notifier<FoldersState> {
         selectedFilter: _filter,
         totalClipsLabel: libraryState.isLoading ? 'Scanning…' : '0 clips',
         folders: const [],
+        gridView: _gridView,
       );
     }
 
@@ -99,6 +104,7 @@ final class FoldersNotifier extends Notifier<FoldersState> {
       totalClipsLabel: formatClipCount(visibleVideos.length),
       folders: List.unmodifiable(sorted),
       selectedFolderId: keepOpen ? _openFolderId : null,
+      gridView: _gridView,
     );
   }
 
@@ -147,6 +153,12 @@ final class FoldersNotifier extends Notifier<FoldersState> {
       selectedFilter: mode,
       folders: List.unmodifiable(_applySort(state.folders, mode)),
     );
+  }
+
+  /// Switches the album grid between covers and compact rows.
+  void toggleView() {
+    _gridView = !_gridView;
+    state = state.copyWith(gridView: _gridView);
   }
 
   void openFolder(String folderId) {

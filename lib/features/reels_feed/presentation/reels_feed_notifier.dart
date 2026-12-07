@@ -49,6 +49,7 @@ final class ReelsFeedNotifier extends Notifier<ReelsFeedState> {
       shuffleSeed: shuffle ? _nextSeed() : null,
       focusedClipId: null,
       collection: null,
+      collectionIds: null,
     );
   }
 
@@ -65,16 +66,38 @@ final class ReelsFeedNotifier extends Notifier<ReelsFeedState> {
       shuffleSeed: shuffle ? _nextSeed() : null,
       focusedClipId: null,
       collection: null,
+      collectionIds: null,
     );
   }
 
   /// Plays a ready-made slice such as long clips or this week's recordings.
+  ///
+  /// The matching clips are captured once, when the segment is opened. If the
+  /// filter were re-evaluated while the feed plays, every clip would leave
+  /// "Never watched" (and the count would drop) the moment it starts, which
+  /// made the reel jump to a new video on its own until nothing was left.
   void openCollection(SmartCollection collection) {
     state = state.copyWith(
       collection: collection,
+      collectionIds: _collectionClipIds(collection),
       folderId: null,
       focusedClipId: null,
     );
+  }
+
+  List<String> _collectionClipIds(SmartCollection collection) {
+    final library = ref.read(libraryProvider).library;
+    if (library == null) return const [];
+    final interactions = ref.read(interactionsProvider);
+    final prefs = ref.read(libraryPrefsProvider);
+    final history = ref.read(watchHistoryProvider);
+    return [
+      for (final video in library.videos)
+        if (!interactions.isHidden(video.id) &&
+            video.folderIds.any(prefs.isVisible) &&
+            collection.matches(video, lastWatched: history.lastWatched))
+          video.id,
+    ];
   }
 
   /// Opens [clipId] and scrolls the feed to it. Keeps the current album scope
@@ -84,9 +107,9 @@ final class ReelsFeedNotifier extends Notifier<ReelsFeedState> {
       focusedClipId: clipId,
       folderId: folderId ?? state.folderId,
       collection: null,
+      collectionIds: null,
     );
   }
-
 }
 
 final reelsFeedNotifierProvider =
@@ -105,6 +128,15 @@ final reelsClipsProvider = Provider<List<ReelClipItem>>((ref) {
 
   final scope = feed.folderId ?? 'all';
   final collection = feed.collection;
+  final snapshot = feed.collectionIds;
+  final capturedIds = snapshot?.toSet();
+  bool inCollection(GalleryVideo video) {
+    if (collection == null) return true;
+    if (capturedIds != null) return capturedIds.contains(video.id);
+    // No snapshot (a state built without one): fall back to the live filter.
+    return collection.matches(video, lastWatched: history.lastWatched);
+  }
+
   final source = [
     for (final video in library.videosIn(
       scope,
@@ -114,18 +146,20 @@ final reelsClipsProvider = Provider<List<ReelClipItem>>((ref) {
       if (!interactions.isHidden(video.id) &&
           video.folderIds.any(prefs.isVisible) &&
           video.folderIds.any(prefs.isInFeed) &&
-          (collection == null ||
-              collection.matches(
-                video,
-                lastWatched: history.lastWatched,
-              )))
+          inCollection(video))
         video,
   ];
 
   final ordered = switch (feed.sortMode) {
     ReelsSortMode.newest => sortGalleryVideos(source, newestFirst: true),
     ReelsSortMode.oldest => sortGalleryVideos(source, newestFirst: false),
-    ReelsSortMode.shuffle => trueShuffle(source, seed: feed.shuffleSeed),
+    // A keyed shuffle instead of Fisher-Yates: removing one clip must not
+    // reorder the clips the user has not deleted.
+    ReelsSortMode.shuffle => stableSeededShuffle(
+      source,
+      seed: feed.shuffleSeed,
+      idOf: (video) => video.id,
+    ),
   };
 
   // A clip opened from Home, Search, Saved or Activity becomes the first clip
@@ -146,10 +180,7 @@ final reelsClipsProvider = Provider<List<ReelClipItem>>((ref) {
 List<GalleryVideo> _rotateTo(List<GalleryVideo> videos, String clipId) {
   final index = videos.indexWhere((video) => video.id == clipId);
   if (index <= 0) return videos;
-  return [
-    ...videos.sublist(index),
-    ...videos.sublist(0, index),
-  ];
+  return [...videos.sublist(index), ...videos.sublist(0, index)];
 }
 
 ReelClipItem buildReelClip(

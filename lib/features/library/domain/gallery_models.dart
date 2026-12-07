@@ -376,6 +376,47 @@ List<T> trueShuffle<T>(List<T> input, {required int seed}) {
   return result;
 }
 
+/// A seeded shuffle whose order survives a clip being removed.
+///
+/// Fisher-Yates over a shorter list is a completely different permutation, so
+/// removing one clip used to reshuffle the whole Reels feed and drop the user
+/// on a random video. Sorting by a per-clip hash of the seed keeps every other
+/// clip exactly where it was: the clip after the removed one slides into its
+/// slot and the clips above it stay above it.
+List<T> stableSeededShuffle<T>(
+  List<T> input, {
+  required int seed,
+  required String Function(T item) idOf,
+}) {
+  final keys = <String, int>{
+    for (final item in input) idOf(item): _shuffleKey(idOf(item), seed),
+  };
+  final result = List<T>.of(input);
+  result.sort((a, b) {
+    final byKey = keys[idOf(a)]!.compareTo(keys[idOf(b)]!);
+    if (byKey != 0) return byKey;
+    return idOf(a).compareTo(idOf(b));
+  });
+  return result;
+}
+
+/// FNV-1a over `seed:videoId`, finished with an avalanche step so neighbouring
+/// ids do not land next to each other in the feed.
+int _shuffleKey(String id, int seed) {
+  var hash = 0x811c9dc5;
+  final text = '$seed\u0000$id';
+  for (var i = 0; i < text.length; i++) {
+    hash ^= text.codeUnitAt(i);
+    hash = (hash * 0x01000193) & 0xFFFFFFFF;
+  }
+  hash ^= hash >> 16;
+  hash = (hash * 0x7feb352d) & 0xFFFFFFFF;
+  hash ^= hash >> 15;
+  hash = (hash * 0x846ca68b) & 0xFFFFFFFF;
+  hash ^= hash >> 16;
+  return hash;
+}
+
 List<GalleryVideo> sortGalleryVideos(
   Iterable<GalleryVideo> videos, {
   required bool newestFirst,

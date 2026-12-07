@@ -60,6 +60,17 @@ class _ReelsClipPageState extends ConsumerState<ReelsClipPage> {
       }
     } else if (!oldWidget.isActive && widget.isActive) {
       _markWatched();
+      // A page that comes back on screen (after a swipe, a route or a clip
+      // being removed from the feed) must really be playing: the poster used
+      // to stay until the clip was swiped away and back again.
+      final controller = _controller;
+      if (controller != null &&
+          !_paused &&
+          !controller.value.isPlaying &&
+          controller.value.isInitialized) {
+        PlaybackCoordinator.instance.requestPlay(controller);
+        controller.play();
+      }
     }
   }
 
@@ -187,12 +198,14 @@ class _ReelsClipPageState extends ConsumerState<ReelsClipPage> {
               ),
             ),
           ),
-        // Press and hold above the like rail to play at 2x.
+        // Press and hold above the like rail to play at 2x. The area reaches
+        // down towards the like button so a longer press (or a lower grip on
+        // a tall phone) also speeds the clip up.
         Positioned(
           top: 92,
-          right: 2,
-          width: 88,
-          height: 170,
+          right: 0,
+          width: 96,
+          height: 296,
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTap: () {},
@@ -302,7 +315,7 @@ class _ReelsClipPageState extends ConsumerState<ReelsClipPage> {
                   child: _ReelsMetadataStack(clip: clip, timeLabel: timeLabel),
                 ),
                 const SizedBox(width: ReelVaultTokens.gutterLg),
-                _ReelsActionRail(clip: clip),
+                _ReelsActionRail(clip: clip, position: position),
               ],
             ),
           ),
@@ -509,9 +522,12 @@ class _TagActionPill extends ConsumerWidget {
 }
 
 class _ReelsActionRail extends ConsumerWidget {
-  const _ReelsActionRail({required this.clip});
+  const _ReelsActionRail({required this.clip, this.position = Duration.zero});
 
   final ReelClipItem clip;
+
+  /// How far into the clip the portrait player is; landscape resumes here.
+  final Duration position;
 
   Future<void> _confirmDelete(BuildContext context, WidgetRef ref) async {
     final confirmed = await showDeleteVideoDialog(
@@ -532,11 +548,8 @@ class _ReelsActionRail extends ConsumerWidget {
       onRenamed: (name) =>
           ref.read(interactionsProvider.notifier).rename(clip.id, name),
       onDeleted: () => _deleteFromDevice(context, ref),
-      onShare: () => shareVideoFile(
-        context,
-        ref,
-        VideoFileInfo.fromReelClip(clip),
-      ),
+      onShare: () =>
+          shareVideoFile(context, ref, VideoFileInfo.fromReelClip(clip)),
     );
   }
 
@@ -648,7 +661,7 @@ class _ReelsActionRail extends ConsumerWidget {
           ),
         ),
         const SizedBox(height: ReelVaultTokens.gutterMd),
-        _LandscapeButton(clip: clip),
+        _LandscapeButton(clip: clip, startPosition: position),
       ],
     );
   }
@@ -714,9 +727,12 @@ void _openFolderProfile(
 }
 
 class _LandscapeButton extends StatelessWidget {
-  const _LandscapeButton({required this.clip});
+  const _LandscapeButton({required this.clip, this.startPosition});
 
   final ReelClipItem clip;
+
+  /// Hands the portrait position over so landscape continues, not restarts.
+  final Duration? startPosition;
 
   @override
   Widget build(BuildContext context) {
@@ -727,7 +743,11 @@ class _LandscapeButton extends StatelessWidget {
       label: 'Watch in landscape',
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: () => LandscapeReelViewer.open(context, clip.id),
+        onTap: () => LandscapeReelViewer.open(
+          context,
+          clip.id,
+          startPosition: startPosition,
+        ),
         child: RepaintBoundary(
           child: ClipOval(
             child: BackdropFilter(

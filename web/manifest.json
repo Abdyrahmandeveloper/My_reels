@@ -1,11 +1,11 @@
 {
-    "name": "my_reels",
-    "short_name": "my_reels",
+    "name": "My Reels",
+    "short_name": "My Reels",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#0B0D10",
+    "theme_color": "#0B0D10",
+    "description": "Your gallery, in motion — a local-first reels player by TurkmenWersiya.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

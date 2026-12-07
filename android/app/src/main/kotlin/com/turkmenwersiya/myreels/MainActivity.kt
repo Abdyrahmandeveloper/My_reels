@@ -1,4 +1,4 @@
-package com.example.my_reels
+package com.turkmenwersiya.myreels
 
 import io.flutter.embedding.android.FlutterActivity
 

@@ -15,11 +15,20 @@ import 'package:my_reels/features/search/presentation/search_notifier.dart';
 import 'package:my_reels/features/smart_collections/domain/smart_collection.dart';
 import 'package:my_reels/theme/reel_vault_tokens.dart';
 
-class ReelsTopHeader extends ConsumerWidget {
+class ReelsTopHeader extends ConsumerStatefulWidget {
   const ReelsTopHeader({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<ReelsTopHeader> createState() => _ReelsTopHeaderState();
+}
+
+class _ReelsTopHeaderState extends ConsumerState<ReelsTopHeader> {
+  /// The filter row starts hidden so the clip gets the whole screen. The bar
+  /// next to the title reveals it and folds it away again.
+  bool _filtersVisible = false;
+
+  @override
+  Widget build(BuildContext context) {
     final tokens = context.tokens;
     final clipCount = ref.watch(reelsScopeCountProvider);
     final collection = ref.watch(
@@ -45,20 +54,31 @@ class ReelsTopHeader extends ConsumerWidget {
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   Row(
-                    crossAxisAlignment: CrossAxisAlignment.baseline,
-                    textBaseline: TextBaseline.alphabetic,
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Text(
-                        'My Reels',
-                        style: ReelVaultTypography.headlineMd,
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.baseline,
+                        textBaseline: TextBaseline.alphabetic,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Text(
+                            'My Reels',
+                            style: ReelVaultTypography.headlineMd,
+                          ),
+                          const SizedBox(width: ReelVaultTokens.gutterSm),
+                          Text(
+                            formatCount(clipCount),
+                            style: ReelVaultTypography.monoSm.copyWith(
+                              color: tokens.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
                       ),
                       const SizedBox(width: ReelVaultTokens.gutterSm),
-                      Text(
-                        formatCount(clipCount),
-                        style: ReelVaultTypography.monoSm.copyWith(
-                          color: tokens.onSurfaceVariant,
-                        ),
+                      _FilterToggleButton(
+                        expanded: _filtersVisible,
+                        onTap: () =>
+                            setState(() => _filtersVisible = !_filtersVisible),
                       ),
                     ],
                   ),
@@ -99,9 +119,63 @@ class ReelsTopHeader extends ConsumerWidget {
                 ],
               ),
             ),
-            const SizedBox(height: ReelVaultTokens.gutterMd),
-            _ReelsSortPills(collection: collection),
+            AnimatedSize(
+              duration: const Duration(milliseconds: 180),
+              curve: Curves.easeOutCubic,
+              alignment: Alignment.topCenter,
+              child: _filtersVisible
+                  ? Padding(
+                      padding: const EdgeInsets.only(
+                        top: ReelVaultTokens.gutterMd,
+                      ),
+                      child: _ReelsSortPills(collection: collection),
+                    )
+                  : const SizedBox(width: double.infinity, height: 0),
+            ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The little bar beside the title that opens and closes the filter row.
+class _FilterToggleButton extends StatelessWidget {
+  const _FilterToggleButton({required this.expanded, required this.onTap});
+
+  final bool expanded;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.tokens;
+
+    return Semantics(
+      button: true,
+      label: expanded ? 'Hide feed filters' : 'Show feed filters',
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: Container(
+          width: 30,
+          height: 22,
+          decoration: BoxDecoration(
+            color: expanded
+                ? tokens.onSurface
+                : tokens.surfaceContainer.withValues(alpha: 0.7),
+            borderRadius: BorderRadius.circular(ReelVaultTokens.radiusFull),
+            border: Border.all(color: tokens.onSurface.withValues(alpha: 0.3)),
+          ),
+          child: AnimatedRotation(
+            turns: expanded ? 0.5 : 0,
+            duration: const Duration(milliseconds: 180),
+            curve: Curves.easeOutCubic,
+            child: Icon(
+              MaterialSymbols.keyboardArrowDown,
+              size: 16,
+              color: expanded ? tokens.surface : tokens.onSurface,
+            ),
+          ),
         ),
       ),
     );
@@ -170,7 +244,8 @@ class _ActiveCollectionChip extends ConsumerWidget {
       label: 'Clear ${collection.label} collection',
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: () => ref.read(reelsFeedNotifierProvider.notifier).showAllVideos(),
+        onTap: () =>
+            ref.read(reelsFeedNotifierProvider.notifier).showAllVideos(),
         child: Container(
           padding: const EdgeInsets.symmetric(
             horizontal: ReelVaultTokens.gutterMd,
@@ -190,11 +265,7 @@ class _ActiveCollectionChip extends ConsumerWidget {
                 ),
               ),
               const SizedBox(width: ReelVaultTokens.gutterXs),
-              Icon(
-                MaterialSymbols.close,
-                size: 14,
-                color: tokens.onAccent,
-              ),
+              Icon(MaterialSymbols.close, size: 14, color: tokens.onAccent),
             ],
           ),
         ),
@@ -380,10 +451,7 @@ class _AllFoldersRow extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Text(
-                    'All folders',
-                    style: ReelVaultTypography.titleMd,
-                  ),
+                  const Text('All folders', style: ReelVaultTypography.titleMd),
                   Text(
                     selected
                         ? 'Every visible folder is playing'

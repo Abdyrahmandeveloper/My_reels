@@ -5,10 +5,10 @@
 // 'flutter create' template.
 
 // The application's name. By default this is also the title of the Flutter window.
-PRODUCT_NAME = my_reels
+PRODUCT_NAME = My Reels
 
 // The application's bundle identifier
-PRODUCT_BUNDLE_IDENTIFIER = com.example.myReels
+PRODUCT_BUNDLE_IDENTIFIER = com.turkmenwersiya.myreels
 
 // The copyright displayed in application information
-PRODUCT_COPYRIGHT = Copyright © 2026 com.example. All rights reserved.
+PRODUCT_COPYRIGHT = Copyright © 2026 TurkmenWersiya. All rights reserved.

@@ -15,18 +15,30 @@ import 'package:my_reels/theme/reel_vault_tokens.dart';
 import 'package:video_player/video_player.dart';
 
 class LandscapeReelViewer extends ConsumerStatefulWidget {
-  const LandscapeReelViewer({super.key, required this.clipId});
+  const LandscapeReelViewer({
+    super.key,
+    required this.clipId,
+    this.startPosition,
+  });
 
   final String clipId;
 
-  static Future<void> open(BuildContext context, String clipId) {
+  /// The position the portrait reel was on when landscape was opened, so the
+  /// clip continues there instead of starting over from the first frame.
+  final Duration? startPosition;
+
+  static Future<void> open(
+    BuildContext context,
+    String clipId, {
+    Duration? startPosition,
+  }) {
     return Navigator.of(context, rootNavigator: true).push<void>(
       PageRouteBuilder<void>(
         opaque: true,
         transitionDuration: const Duration(milliseconds: 220),
         reverseTransitionDuration: const Duration(milliseconds: 160),
         pageBuilder: (context, animation, secondaryAnimation) =>
-            LandscapeReelViewer(clipId: clipId),
+            LandscapeReelViewer(clipId: clipId, startPosition: startPosition),
         transitionsBuilder: (context, animation, secondaryAnimation, child) =>
             FadeTransition(opacity: animation, child: child),
       ),
@@ -42,11 +54,21 @@ class _LandscapeReelViewerState extends ConsumerState<LandscapeReelViewer> {
   static const Duration _seekStep = Duration(seconds: 10);
   static const Duration _seekFeedbackDuration = Duration(milliseconds: 650);
 
+  /// How long the controls stay on screen after the last touch.
+  static const Duration _controlsAutoHide = Duration(seconds: 3);
+  static const Duration _holdDelay = Duration(milliseconds: 240);
+
   bool _controlsVisible = true;
   bool _paused = false;
   VideoPlayerController? _controller;
   int _seekDirection = 0;
   Timer? _seekFeedbackTimer;
+  Timer? _controlsTimer;
+  Timer? _holdTimer;
+
+  /// Press-and-hold anywhere on the video plays it at 2x.
+  bool _speedBoost = false;
+  bool _suppressTap = false;
 
   @override
   void initState() {
@@ -56,18 +78,72 @@ class _LandscapeReelViewerState extends ConsumerState<LandscapeReelViewer> {
       DeviceOrientation.landscapeRight,
     ]);
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+    _restartControlsTimer();
   }
 
   @override
   void dispose() {
     _seekFeedbackTimer?.cancel();
+    _controlsTimer?.cancel();
+    _holdTimer?.cancel();
     SystemChrome.setPreferredOrientations(const [DeviceOrientation.portraitUp]);
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     super.dispose();
   }
 
+  /// The bars and labels fade out on their own a few seconds after the last
+  /// touch, so a landscape clip can be watched without anything on top of it.
+  void _restartControlsTimer() {
+    _controlsTimer?.cancel();
+    _controlsTimer = Timer(_controlsAutoHide, () {
+      if (!mounted || !_controlsVisible) return;
+      setState(() => _controlsVisible = false);
+    });
+  }
+
+  void _showControls() {
+    if (!_controlsVisible) setState(() => _controlsVisible = true);
+    _restartControlsTimer();
+  }
+
+  void _toggleControls() {
+    if (_controlsVisible) {
+      _controlsTimer?.cancel();
+      setState(() => _controlsVisible = false);
+    } else {
+      _showControls();
+    }
+  }
+
+  void _beginHold() {
+    _suppressTap = false;
+    _holdTimer?.cancel();
+    _holdTimer = Timer(_holdDelay, () {
+      if (!mounted) return;
+      // The hold is a speed-up, not a tap: the release must not toggle the
+      // controls on top of it.
+      _suppressTap = true;
+      setState(() => _speedBoost = true);
+    });
+  }
+
+  void _endHold() {
+    _holdTimer?.cancel();
+    if (!_speedBoost) return;
+    if (mounted) setState(() => _speedBoost = false);
+  }
+
+  void _handleTap() {
+    if (_suppressTap) {
+      _suppressTap = false;
+      return;
+    }
+    _toggleControls();
+  }
+
   void _togglePlayback() {
     setState(() => _paused = !_paused);
+    _restartControlsTimer();
     final controller = _controller;
     if (controller == null) return;
     if (_paused) {
@@ -78,6 +154,7 @@ class _LandscapeReelViewerState extends ConsumerState<LandscapeReelViewer> {
   }
 
   void _seekTo(Duration duration, double value) {
+    _restartControlsTimer();
     _controller?.seekTo(duration * value.clamp(0.0, 1.0));
   }
 
@@ -120,6 +197,7 @@ class _LandscapeReelViewerState extends ConsumerState<LandscapeReelViewer> {
     final isSaved = interactions.isSaved(clip.id);
     final playback = ref.watch(playbackPrefsProvider);
     final controller = _controller;
+    final speed = _speedBoost ? 2.0 : playback.speed;
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: const SystemUiOverlayStyle(
@@ -137,29 +215,70 @@ class _LandscapeReelViewerState extends ConsumerState<LandscapeReelViewer> {
               video: clip.video,
               active: !_paused,
               muted: isMuted,
-              speed: playback.speed,
+              speed: speed,
               loop: playback.loop,
               alwaysContain: true,
               enableTapToggle: false,
+              // Continue from the portrait position instead of restarting.
+              initialPosition: widget.startPosition,
               onControllerReady: (value) {
                 if (!mounted) return;
                 setState(() => _controller = value);
               },
             ),
             Positioned.fill(
-              child: GestureDetector(
+              child: Listener(
                 behavior: HitTestBehavior.opaque,
-                onTap: () =>
-                    setState(() => _controlsVisible = !_controlsVisible),
-                onDoubleTapDown: (details) {
-                  final forward =
-                      details.localPosition.dx >=
-                      MediaQuery.sizeOf(context).width / 2;
-                  _seekBy(forward ? _seekStep : -_seekStep, forward ? 1 : -1);
-                },
-                onDoubleTap: () {},
+                onPointerDown: (_) => _beginHold(),
+                onPointerUp: (_) => _endHold(),
+                onPointerCancel: (_) => _endHold(),
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: _handleTap,
+                  onDoubleTapDown: (details) {
+                    final forward =
+                        details.localPosition.dx >=
+                        MediaQuery.sizeOf(context).width / 2;
+                    _seekBy(forward ? _seekStep : -_seekStep, forward ? 1 : -1);
+                  },
+                  onDoubleTap: () {},
+                ),
               ),
             ),
+            if (_speedBoost)
+              Positioned(
+                top: 0,
+                left: 0,
+                right: 0,
+                child: SafeArea(
+                  bottom: false,
+                  child: IgnorePointer(
+                    child: Center(
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.86),
+                          borderRadius: BorderRadius.circular(
+                            ReelVaultTokens.radiusFull,
+                          ),
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: ReelVaultTokens.gutterMd,
+                            vertical: ReelVaultTokens.gutterXs,
+                          ),
+                          child: Text(
+                            '2x',
+                            style: ReelVaultTypography.labelMd.copyWith(
+                              color: const Color(0xFF111318),
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
             if (_seekDirection != 0)
               Positioned.fill(
                 child: IgnorePointer(
@@ -200,78 +319,85 @@ class _LandscapeReelViewerState extends ConsumerState<LandscapeReelViewer> {
               duration: const Duration(milliseconds: 160),
               child: IgnorePointer(
                 ignoring: !_controlsVisible,
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    Positioned(
-                      top: 0,
-                      left: 0,
-                      right: 0,
-                      child: _LandscapeTopBar(clip: clip),
-                    ),
-                    Center(
-                      child: _PlayerButton(
-                        icon: _paused
-                            ? MaterialSymbols.playArrow
-                            : MaterialSymbols.pause,
-                        semanticLabel: _paused ? 'Resume video' : 'Pause video',
-                        onTap: _togglePlayback,
+                // Any touch on the bars keeps them up a little longer.
+                child: Listener(
+                  onPointerDown: (_) => _restartControlsTimer(),
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      Positioned(
+                        top: 0,
+                        left: 0,
+                        right: 0,
+                        child: _LandscapeTopBar(clip: clip),
                       ),
-                    ),
-                    Positioned(
-                      left: 0,
-                      right: 0,
-                      bottom: 0,
-                      child:
-                          controller == null || !controller.value.isInitialized
-                          ? _LandscapeBottomBar(
-                              clip: clip,
-                              position: Duration.zero,
-                              duration: clip.video.duration,
-                              isMuted: isMuted,
-                              isLiked: isLiked,
-                              isSaved: isSaved,
-                              onToggleMute: () => ref
-                                  .read(interactionsProvider.notifier)
-                                  .toggleMute(clip.id),
-                              onToggleLike: () => ref
-                                  .read(interactionsProvider.notifier)
-                                  .toggleLike(clip.id),
-                              onToggleSave: () => ref
-                                  .read(interactionsProvider.notifier)
-                                  .toggleSave(clip.id),
-                              onSeek: (_) {},
-                            )
-                          : ValueListenableBuilder<VideoPlayerValue>(
-                              valueListenable: controller,
-                              builder: (context, value, _) {
-                                final duration =
-                                    value.duration.inMilliseconds > 0
-                                    ? value.duration
-                                    : clip.video.duration;
-                                return _LandscapeBottomBar(
-                                  clip: clip,
-                                  position: value.position,
-                                  duration: duration,
-                                  isMuted: isMuted,
-                                  isLiked: isLiked,
-                                  isSaved: isSaved,
-                                  onToggleMute: () => ref
-                                      .read(interactionsProvider.notifier)
-                                      .toggleMute(clip.id),
-                                  onToggleLike: () => ref
-                                      .read(interactionsProvider.notifier)
-                                      .toggleLike(clip.id),
-                                  onToggleSave: () => ref
-                                      .read(interactionsProvider.notifier)
-                                      .toggleSave(clip.id),
-                                  onSeek: (fraction) =>
-                                      _seekTo(duration, fraction),
-                                );
-                              },
-                            ),
-                    ),
-                  ],
+                      Center(
+                        child: _PlayerButton(
+                          icon: _paused
+                              ? MaterialSymbols.playArrow
+                              : MaterialSymbols.pause,
+                          semanticLabel: _paused
+                              ? 'Resume video'
+                              : 'Pause video',
+                          onTap: _togglePlayback,
+                        ),
+                      ),
+                      Positioned(
+                        left: 0,
+                        right: 0,
+                        bottom: 0,
+                        child:
+                            controller == null ||
+                                !controller.value.isInitialized
+                            ? _LandscapeBottomBar(
+                                clip: clip,
+                                position: Duration.zero,
+                                duration: clip.video.duration,
+                                isMuted: isMuted,
+                                isLiked: isLiked,
+                                isSaved: isSaved,
+                                onToggleMute: () => ref
+                                    .read(interactionsProvider.notifier)
+                                    .toggleMute(clip.id),
+                                onToggleLike: () => ref
+                                    .read(interactionsProvider.notifier)
+                                    .toggleLike(clip.id),
+                                onToggleSave: () => ref
+                                    .read(interactionsProvider.notifier)
+                                    .toggleSave(clip.id),
+                                onSeek: (_) {},
+                              )
+                            : ValueListenableBuilder<VideoPlayerValue>(
+                                valueListenable: controller,
+                                builder: (context, value, _) {
+                                  final duration =
+                                      value.duration.inMilliseconds > 0
+                                      ? value.duration
+                                      : clip.video.duration;
+                                  return _LandscapeBottomBar(
+                                    clip: clip,
+                                    position: value.position,
+                                    duration: duration,
+                                    isMuted: isMuted,
+                                    isLiked: isLiked,
+                                    isSaved: isSaved,
+                                    onToggleMute: () => ref
+                                        .read(interactionsProvider.notifier)
+                                        .toggleMute(clip.id),
+                                    onToggleLike: () => ref
+                                        .read(interactionsProvider.notifier)
+                                        .toggleLike(clip.id),
+                                    onToggleSave: () => ref
+                                        .read(interactionsProvider.notifier)
+                                        .toggleSave(clip.id),
+                                    onSeek: (fraction) =>
+                                        _seekTo(duration, fraction),
+                                  );
+                                },
+                              ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),

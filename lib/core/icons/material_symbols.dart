@@ -80,6 +80,10 @@ abstract final class MaterialSymbols {
     0xe9b0,
     fontFamily: _outlinedFamily,
   );
+  static const IconData viewList = IconData(
+    0xe8ef,
+    fontFamily: _outlinedFamily,
+  );
   static const IconData swapVert = IconData(
     0xe8d5,
     fontFamily: _outlinedFamily,

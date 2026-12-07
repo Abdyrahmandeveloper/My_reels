@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:my_reels/core/icons/material_symbols.dart';
+import 'package:my_reels/core/widgets/my_reels_sheet.dart';
 import 'package:my_reels/features/folders/domain/folders_models.dart';
 import 'package:my_reels/features/folders/presentation/folders_notifier.dart';
 import 'package:my_reels/theme/reel_vault_tokens.dart';
@@ -13,6 +14,9 @@ class FoldersHeaderBar extends ConsumerWidget {
     final tokens = context.tokens;
     final totalClipsLabel = ref.watch(
       foldersNotifierProvider.select((s) => s.totalClipsLabel),
+    );
+    final gridView = ref.watch(
+      foldersNotifierProvider.select((s) => s.gridView),
     );
 
     return ColoredBox(
@@ -53,24 +57,23 @@ class FoldersHeaderBar extends ConsumerWidget {
                   Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Semantics(
-                        button: true,
-                        label: 'Toggle grid or list view',
-                        child: Icon(
-                          MaterialSymbols.gridView,
-                          size: 24,
-                          color: tokens.onSurface,
-                        ),
+                      _HeaderIconButton(
+                        // The icon shows the layout the tap will switch to.
+                        icon: gridView
+                            ? MaterialSymbols.viewList
+                            : MaterialSymbols.gridView,
+                        semanticLabel: gridView
+                            ? 'Switch to list view'
+                            : 'Switch to grid view',
+                        onTap: () => ref
+                            .read(foldersNotifierProvider.notifier)
+                            .toggleView(),
                       ),
-                      const SizedBox(width: ReelVaultTokens.gutterLg),
-                      Semantics(
-                        button: true,
-                        label: 'Sort folders',
-                        child: Icon(
-                          MaterialSymbols.swapVert,
-                          size: 24,
-                          color: tokens.onSurface,
-                        ),
+                      const SizedBox(width: ReelVaultTokens.gutterMd),
+                      _HeaderIconButton(
+                        icon: MaterialSymbols.swapVert,
+                        semanticLabel: 'Sort folders',
+                        onTap: () => _showSortSheet(context, ref),
                       ),
                     ],
                   ),
@@ -84,6 +87,103 @@ class FoldersHeaderBar extends ConsumerWidget {
       ),
     );
   }
+}
+
+/// Tappable header icon: the bare glyphs here had no gesture at all, so both
+/// buttons in the corner did nothing.
+class _HeaderIconButton extends StatelessWidget {
+  const _HeaderIconButton({
+    required this.icon,
+    required this.semanticLabel,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String semanticLabel;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.tokens;
+
+    return Semantics(
+      button: true,
+      label: semanticLabel,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: SizedBox(
+          width: 36,
+          height: 36,
+          child: Center(child: Icon(icon, size: 24, color: tokens.onSurface)),
+        ),
+      ),
+    );
+  }
+}
+
+Future<void> _showSortSheet(BuildContext context, WidgetRef ref) {
+  return showMyReelsSheet<void>(
+    context,
+    builder: (sheetContext) => Consumer(
+      builder: (context, sheetRef, _) {
+        final tokens = context.tokens;
+        final selected = sheetRef.watch(
+          foldersNotifierProvider.select((s) => s.selectedFilter),
+        );
+
+        return MyReelsSheet(
+          children: [
+            const MyReelsSheetGrabber(),
+            MyReelsSheetHeader(
+              title: 'Sort folders',
+              subtitle: 'Choose how your albums are ordered',
+              onClose: () => Navigator.of(sheetContext).maybePop(),
+            ),
+            for (final mode in FolderFilterMode.values)
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () {
+                  sheetRef
+                      .read(foldersNotifierProvider.notifier)
+                      .selectFilter(mode);
+                  Navigator.of(sheetContext).maybePop();
+                },
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: ReelVaultTokens.gutterLg,
+                    vertical: ReelVaultTokens.gutterMd,
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          mode.label,
+                          style: ReelVaultTypography.titleMd.copyWith(
+                            color: mode == selected
+                                ? tokens.onSurface
+                                : tokens.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                      Icon(
+                        mode == selected
+                            ? MaterialSymbols.checkCircleFilled
+                            : MaterialSymbols.checkCircle,
+                        size: 20,
+                        color: mode == selected
+                            ? tokens.accent
+                            : tokens.outlineVariant,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
+    ),
+  );
 }
 
 class _FolderFilterPills extends ConsumerWidget {

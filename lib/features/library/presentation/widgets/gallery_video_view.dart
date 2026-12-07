@@ -36,6 +36,7 @@ class GalleryVideoView extends StatefulWidget {
     this.showLoadingIndicator = true,
     this.showPlayIcon = true,
     this.restartOnActivate = true,
+    this.initialPosition,
     this.onControllerReady,
     this.onTap,
   });
@@ -79,6 +80,10 @@ class GalleryVideoView extends StatefulWidget {
 
   /// Coming back to a clip always starts it from the first frame.
   final bool restartOnActivate;
+
+  /// Where a freshly loaded player starts (the landscape player resumes the
+  /// second the portrait reel was on instead of jumping back to the start).
+  final Duration? initialPosition;
   final ValueChanged<VideoPlayerController>? onControllerReady;
   final VoidCallback? onTap;
 
@@ -224,18 +229,38 @@ class _GalleryVideoViewState extends State<GalleryVideoView>
   }
 
   /// `play()` can be dropped while the decoder is still attaching its texture
-  /// (common right after a swipe). One retry a moment later is what turns the
-  /// \"clip never opens until I pause and resume\" state into a playing clip.
+  /// (common right after a swipe or right after a clip was removed from the
+  /// feed). A retry a moment later is what turns the \"clip never opens until I
+  /// pause and resume\" state into a playing clip.
+  ///
+  /// `isPlaying` alone is not proof that anything is on screen: a player whose
+  /// first `play()` was dropped still reports playing while the texture shows
+  /// the poster. The retry therefore also checks that the position moved.
   void _verifyPlayback(VideoPlayerController controller) {
     _verifyTimer?.cancel();
-    _verifyTimer = Timer(const Duration(milliseconds: 280), () {
+    final startedAt = controller.value.position;
+    var attempts = 0;
+
+    void check() {
       if (!mounted || _disposed) return;
       if (!identical(controller, _controller)) return;
       if (!widget.active || widget.paused) return;
       final value = controller.value;
       if (!value.isInitialized || value.hasError) return;
-      if (!value.isPlaying) _play(controller);
-    });
+      if (value.isPlaying && value.position != startedAt) return;
+      attempts++;
+      try {
+        controller.seekTo(value.position);
+      } catch (_) {
+        // A seek on a dissolving controller is harmless.
+      }
+      _play(controller);
+      if (attempts < 3) {
+        _verifyTimer = Timer(const Duration(milliseconds: 260), check);
+      }
+    }
+
+    _verifyTimer = Timer(const Duration(milliseconds: 280), check);
   }
 
   /// Pulling down the notification shade or a quick-settings panel reports
@@ -295,6 +320,15 @@ class _GalleryVideoViewState extends State<GalleryVideoView>
       await controller.setLooping(widget.loop);
       await controller.setVolume(widget.muted ? 0 : 1);
       await controller.setPlaybackSpeed(widget.speed);
+      final startAt = widget.initialPosition;
+      if (startAt != null && startAt > Duration.zero) {
+        // Resuming from portrait into landscape must not restart the clip.
+        try {
+          await controller.seekTo(startAt);
+        } catch (_) {
+          // The decoder may reject a seek right after initializing.
+        }
+      }
       if (_disposed || !mounted || token != _loadToken) {
         _loading = false;
         await controller.dispose();

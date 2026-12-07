@@ -98,6 +98,7 @@ class ReelsFeedState {
     this.shuffleSeed = 1,
     this.focusedClipId,
     this.collection,
+    this.collectionIds,
   });
 
   final ReelsSortMode sortMode;
@@ -109,6 +110,12 @@ class ReelsFeedState {
   /// Ready-made slice of the library (long clips, portrait, this week…).
   final SmartCollection? collection;
 
+  /// The clips that were part of [collection] when it was opened. Keeping this
+  /// snapshot is what stops the segment from changing under the user: watching
+  /// a clip no longer removes it from the feed in the middle of a swipe (which
+  /// used to auto-advance forever and count the clips down by one each time).
+  final List<String>? collectionIds;
+
   /// Set when a clip is opened from outside Reels; the feed scrolls to it.
   final String? focusedClipId;
 
@@ -118,6 +125,7 @@ class ReelsFeedState {
     int? shuffleSeed,
     Object? focusedClipId = _unset,
     Object? collection = _unset,
+    Object? collectionIds = _unset,
   }) {
     return ReelsFeedState(
       sortMode: sortMode ?? this.sortMode,
@@ -131,6 +139,9 @@ class ReelsFeedState {
       collection: identical(collection, _unset)
           ? this.collection
           : collection as SmartCollection?,
+      collectionIds: identical(collectionIds, _unset)
+          ? this.collectionIds
+          : collectionIds as List<String>?,
     );
   }
 
@@ -144,7 +155,8 @@ class ReelsFeedState {
             other.folderId == folderId &&
             other.shuffleSeed == shuffleSeed &&
             other.focusedClipId == focusedClipId &&
-            other.collection == collection);
+            other.collection == collection &&
+            listEquals(other.collectionIds, collectionIds));
   }
 
   @override
@@ -154,5 +166,6 @@ class ReelsFeedState {
     shuffleSeed,
     focusedClipId,
     collection,
+    collectionIds == null ? null : Object.hashAll(collectionIds!),
   );
 }

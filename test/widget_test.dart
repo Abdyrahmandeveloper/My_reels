@@ -27,9 +27,19 @@ void main() {
     }
     await tester.pumpAndSettle();
 
-    // The app opens on Reels now, with a plain "My Reels" title and the
-    // folder chooser right below it.
+    // The app opens on Reels now, with a plain "My Reels" title. The filter
+    // row stays folded away so the clip gets the whole screen; the bar next to
+    // the title opens it and folds it back.
     expect(find.text('My Reels'), findsAtLeastNWidgets(1));
+    expect(find.text('All folders'), findsNothing);
+    await tester.tap(find.bySemanticsLabel('Show feed filters'));
+    await tester.pumpAndSettle();
+    expect(find.text('All folders'), findsOneWidget);
+    await tester.tap(find.bySemanticsLabel('Hide feed filters'));
+    await tester.pumpAndSettle();
+    expect(find.text('All folders'), findsNothing);
+    await tester.tap(find.bySemanticsLabel('Show feed filters'));
+    await tester.pumpAndSettle();
     expect(find.text('All folders'), findsOneWidget);
     expect(find.text('Morning_Swell_1080p.mp4 · Nov 25, 2026'), findsOneWidget);
 
@@ -98,6 +108,22 @@ void main() {
     expect(find.text('Screen Recordings'), findsOneWidget);
     expect(find.text('Downloads'), findsOneWidget);
     expect(find.text('6 clips'), findsAtLeastNWidgets(1));
+
+    // The two buttons in the folders header do something: the first swaps the
+    // album layout, the second opens the sort sheet.
+    await tester.tap(find.bySemanticsLabel('Switch to list view'));
+    await tester.pumpAndSettle();
+    expect(find.bySemanticsLabel('Switch to grid view'), findsOneWidget);
+    await tester.tap(find.bySemanticsLabel('Switch to grid view'));
+    await tester.pumpAndSettle();
+    expect(find.bySemanticsLabel('Switch to list view'), findsOneWidget);
+
+    await tester.tap(find.bySemanticsLabel('Sort folders'));
+    await tester.pumpAndSettle();
+    expect(find.text('Choose how your albums are ordered'), findsOneWidget);
+    await tester.tap(find.bySemanticsLabel('Close').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Choose how your albums are ordered'), findsNothing);
 
     // Open the Camera album.
     await tester.tap(find.text('Camera'));

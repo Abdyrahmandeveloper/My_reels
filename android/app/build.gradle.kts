@@ -6,7 +6,7 @@ plugins {
 }
 
 android {
-    namespace = "com.example.my_reels"
+    namespace = "com.turkmenwersiya.myreels"
     compileSdk = flutter.compileSdkVersion
     // Pin to an NDK that is actually installed locally; Flutter's default
     // 28.2 copy on this machine is incomplete.
@@ -22,8 +22,8 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "com.example.my_reels"
+        // Published under the TurkmenWersiya brand.
+        applicationId = "com.turkmenwersiya.myreels"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion

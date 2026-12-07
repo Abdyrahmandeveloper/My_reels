@@ -17,6 +17,9 @@ class ExploreVideoGrid extends ConsumerWidget {
     final placedTiles = ref.watch(
       searchNotifierProvider.select((s) => s.placedTiles),
     );
+    final totalRows = ref.watch(
+      searchNotifierProvider.select((s) => s.totalRows),
+    );
 
     if (placedTiles.isEmpty) {
       return Padding(
@@ -35,22 +38,41 @@ class ExploreVideoGrid extends ConsumerWidget {
       );
     }
 
-    return GridView.builder(
-      padding: const EdgeInsets.fromLTRB(
-        ReelVaultTokens.gutterLg,
-        0,
-        ReelVaultTokens.gutterLg,
-        ReelVaultTokens.section,
-      ),
-      itemCount: placedTiles.length,
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 3,
-        crossAxisSpacing: ReelVaultTokens.gutterXs,
-        mainAxisSpacing: ReelVaultTokens.gutterXs,
-        childAspectRatio: 3 / 4,
-      ),
-      itemBuilder: (context, index) =>
-          _ExploreVideoTileCard(tile: placedTiles[index].tile),
+    // The notifier already places every clip on a 3-column mosaic: square-ish
+    // cells for landscape clips, two rows tall for portrait reels. Render that
+    // placement instead of squeezing everything into identical 3:4 boxes.
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        const gap = ReelVaultTokens.gutterXs;
+        final contentWidth =
+            constraints.maxWidth - ReelVaultTokens.gutterLg * 2;
+        final cell = (contentWidth - gap * 2) / 3;
+        final height = totalRows * cell + (totalRows - 1) * gap;
+
+        return SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(
+            ReelVaultTokens.gutterLg,
+            0,
+            ReelVaultTokens.gutterLg,
+            ReelVaultTokens.section,
+          ),
+          child: SizedBox(
+            height: height,
+            child: Stack(
+              children: [
+                for (final placed in placedTiles)
+                  Positioned(
+                    left: placed.column * (cell + gap),
+                    top: placed.row * (cell + gap),
+                    width: cell,
+                    height: placed.rowSpan * cell + (placed.rowSpan - 1) * gap,
+                    child: _ExploreVideoTileCard(tile: placed.tile),
+                  ),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 }

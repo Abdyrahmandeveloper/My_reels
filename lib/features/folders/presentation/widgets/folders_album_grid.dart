@@ -15,7 +15,8 @@ class FoldersAlbumGrid extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final folders = ref.watch(foldersNotifierProvider.select((s) => s.folders));
+    final state = ref.watch(foldersNotifierProvider);
+    final folders = state.folders;
 
     if (folders.isEmpty) {
       return Padding(
@@ -28,6 +29,22 @@ class FoldersAlbumGrid extends ConsumerWidget {
             ),
           ),
         ),
+      );
+    }
+
+    if (!state.gridView) {
+      return ListView.separated(
+        padding: const EdgeInsets.fromLTRB(
+          ReelVaultTokens.gutterLg,
+          0,
+          ReelVaultTokens.gutterLg,
+          ReelVaultTokens.gutterXl,
+        ),
+        itemCount: folders.length,
+        separatorBuilder: (_, _) =>
+            const SizedBox(height: ReelVaultTokens.gutterSm),
+        itemBuilder: (context, index) =>
+            _FolderListTile(folder: folders[index]),
       );
     }
 
@@ -135,6 +152,94 @@ class _FolderAlbumCard extends ConsumerWidget {
               overflow: TextOverflow.ellipsis,
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Compact album row used by the list layout of the folders tab.
+class _FolderListTile extends ConsumerWidget {
+  const _FolderListTile({required this.folder});
+
+  final FolderAlbum folder;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final tokens = context.tokens;
+    final activeFolderId = ref.watch(
+      reelsFeedNotifierProvider.select((state) => state.folderId),
+    );
+    final isActive = activeFolderId == folder.id;
+
+    return Semantics(
+      button: true,
+      label: '${folder.name} folder',
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => FolderProfileScreen.open(context, folder),
+        child: Container(
+          padding: const EdgeInsets.all(ReelVaultTokens.gutterSm),
+          decoration: BoxDecoration(
+            color: tokens.surfaceContainer,
+            borderRadius: BorderRadius.circular(ReelVaultTokens.radiusLg),
+            border: Border.all(
+              color: isActive
+                  ? tokens.accent.withValues(alpha: 0.7)
+                  : tokens.outlineVariant.withValues(alpha: 0.5),
+            ),
+          ),
+          child: Row(
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(ReelVaultTokens.radiusMd),
+                child: SizedBox(
+                  width: 64,
+                  height: 64,
+                  child: MediaThumbnail(image: folder.cover, decodeSize: 256),
+                ),
+              ),
+              const SizedBox(width: ReelVaultTokens.gutterMd),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      folder.name,
+                      style: ReelVaultTypography.titleMd,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      folder.statsLabel,
+                      style: ReelVaultTypography.monoSm.copyWith(
+                        color: tokens.onSurfaceVariant,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    if (isActive) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        'Active in Reels',
+                        style: ReelVaultTypography.labelSm.copyWith(
+                          color: tokens.accent,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              const SizedBox(width: ReelVaultTokens.gutterSm),
+              Icon(
+                MaterialSymbols.playArrow,
+                size: 22,
+                color: tokens.onSurfaceVariant,
+              ),
+            ],
+          ),
         ),
       ),
     );

@@ -172,7 +172,7 @@ class _GalleryLoadingScreenState extends ConsumerState<GalleryLoadingScreen> {
                       ),
                     ),
                     Text(
-                      'ON-DEVICE · NOTHING IS UPLOADED',
+                      'TURKMENWERSIYA · ON-DEVICE · NOTHING IS UPLOADED',
                       textAlign: TextAlign.center,
                       style: ReelVaultTypography.monoSm.copyWith(
                         color: tokens.onSurfaceVariant,
@@ -198,20 +198,21 @@ class _BrandHeader extends StatelessWidget {
 
     return Row(
       children: [
-        Container(
-          width: 48,
-          height: 48,
-          decoration: BoxDecoration(
-            color: tokens.surfaceContainer,
-            borderRadius: BorderRadius.circular(ReelVaultTokens.radiusLg),
-            border: Border.all(
-              color: tokens.outlineVariant.withValues(alpha: 0.6),
+        // The app logo sits on a light tile so its white highlight rim reads
+        // the way the artwork was drawn instead of glowing on the dark shell.
+        ClipRRect(
+          borderRadius: BorderRadius.circular(ReelVaultTokens.radiusLg),
+          child: Container(
+            width: 48,
+            height: 48,
+            color: Colors.white,
+            padding: const EdgeInsets.all(3),
+            child: Image.asset(
+              'assets/images/my_reels_logo.png',
+              fit: BoxFit.contain,
+              filterQuality: FilterQuality.medium,
+              semanticLabel: 'My Reels logo',
             ),
-          ),
-          child: Icon(
-            MaterialSymbols.movieFilled,
-            size: 26,
-            color: tokens.accent,
           ),
         ),
         const SizedBox(width: ReelVaultTokens.gutterMd),
@@ -227,7 +228,7 @@ class _BrandHeader extends StatelessWidget {
                 ),
               ),
               Text(
-                'Your gallery, in motion',
+                'Your gallery, in motion · by TurkmenWersiya',
                 style: ReelVaultTypography.labelMd.copyWith(
                   color: tokens.onSurfaceVariant,
                 ),
@@ -455,9 +456,7 @@ class _FolderChip extends StatelessWidget {
       decoration: BoxDecoration(
         color: tokens.surfaceContainer,
         borderRadius: BorderRadius.circular(ReelVaultTokens.radiusFull),
-        border: Border.all(
-          color: tokens.outlineVariant.withValues(alpha: 0.4),
-        ),
+        border: Border.all(color: tokens.outlineVariant.withValues(alpha: 0.4)),
       ),
       child: Text(
         label,

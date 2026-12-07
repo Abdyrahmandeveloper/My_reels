@@ -76,6 +76,7 @@ class FoldersState {
     required this.totalClipsLabel,
     required this.folders,
     this.selectedFolderId,
+    this.gridView = true,
   });
 
   static const Object _unset = Object();
@@ -85,11 +86,15 @@ class FoldersState {
   final List<FolderAlbum> folders;
   final String? selectedFolderId;
 
+  /// Albums as a two-column cover grid (default) or as compact list rows.
+  final bool gridView;
+
   FoldersState copyWith({
     FolderFilterMode? selectedFilter,
     String? totalClipsLabel,
     List<FolderAlbum>? folders,
     Object? selectedFolderId = _unset,
+    bool? gridView,
   }) {
     return FoldersState(
       selectedFilter: selectedFilter ?? this.selectedFilter,
@@ -98,6 +103,7 @@ class FoldersState {
       selectedFolderId: identical(selectedFolderId, _unset)
           ? this.selectedFolderId
           : selectedFolderId as String?,
+      gridView: gridView ?? this.gridView,
     );
   }
 
@@ -108,6 +114,7 @@ class FoldersState {
             other.selectedFilter == selectedFilter &&
             other.totalClipsLabel == totalClipsLabel &&
             other.selectedFolderId == selectedFolderId &&
+            other.gridView == gridView &&
             listEquals(other.folders, folders));
   }
 
@@ -116,6 +123,7 @@ class FoldersState {
     selectedFilter,
     totalClipsLabel,
     selectedFolderId,
+    gridView,
     Object.hashAll(folders),
   );
 }
