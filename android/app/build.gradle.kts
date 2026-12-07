@@ -8,9 +8,6 @@ plugins {
 android {
     namespace = "com.turkmenwersiya.myreels"
     compileSdk = flutter.compileSdkVersion
-    // Pin to an NDK that is actually installed locally; Flutter's default
-    // 28.2 copy on this machine is incomplete.
-    ndkVersion = "27.0.12077973"
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
