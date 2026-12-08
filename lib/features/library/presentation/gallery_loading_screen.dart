@@ -198,20 +198,24 @@ class _BrandHeader extends StatelessWidget {
 
     return Row(
       children: [
-        // The app logo sits on a light tile so its white highlight rim reads
-        // the way the artwork was drawn instead of glowing on the dark shell.
+        // The mark fills the tile on the app's dark shell; a white plate made
+        // it look pasted on and shrank the logo.
         ClipRRect(
           borderRadius: BorderRadius.circular(ReelVaultTokens.radiusLg),
-          child: Container(
-            width: 48,
-            height: 48,
-            color: Colors.white,
-            padding: const EdgeInsets.all(3),
-            child: Image.asset(
-              'assets/images/my_reels_logo.png',
-              fit: BoxFit.contain,
-              filterQuality: FilterQuality.medium,
-              semanticLabel: 'My Reels logo',
+          child: ColoredBox(
+            color: tokens.surfaceContainer,
+            child: SizedBox(
+              width: 52,
+              height: 52,
+              child: Padding(
+                padding: const EdgeInsets.all(2),
+                child: Image.asset(
+                  'assets/images/my_reels_logo.png',
+                  fit: BoxFit.contain,
+                  filterQuality: FilterQuality.medium,
+                  semanticLabel: 'My Reels logo',
+                ),
+              ),
             ),
           ),
         ),
