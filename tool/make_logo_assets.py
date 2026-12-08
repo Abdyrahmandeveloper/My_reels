@@ -14,7 +14,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageOps
+import numpy as np
+from PIL import Image, ImageDraw, ImageFilter, ImageOps
 
 ROOT = Path(__file__).resolve().parent.parent
 SOURCE = ROOT / "my_reels_logo.jpg"
@@ -22,11 +23,37 @@ ASSET = ROOT / "assets" / "images" / "my_reels_logo.png"
 
 ICON_SIZE = 1024
 BACKGROUND = (11, 13, 16, 255)
+FULL_RATIO = 0.82
 MASKABLE_RATIO = 0.62
 
 
-def load_master() -> Image.Image:
-    return Image.open(SOURCE).convert("RGBA")
+def matte_logo() -> Image.Image:
+    """Matte out the dark background so only the gallery/play mark stays."""
+    image = Image.open(SOURCE).convert("RGB")
+    pixels = np.asarray(image).astype(np.int16)
+    high = pixels.max(axis=2)
+    low = pixels.min(axis=2)
+    # The background is the very dark shell colour (#0B0D10); the tiles are
+    # noticeably lighter steel blue / cyan. Only the near-black background
+    # becomes transparent, so the phone's launcher can paint its own backdrop.
+    dark_bg = high < 48
+    mask = Image.fromarray((dark_bg * 255).astype(np.uint8), "L")
+    mask = mask.filter(ImageFilter.MinFilter(3))
+    alpha = ImageOps.invert(mask).filter(ImageFilter.GaussianBlur(0.6))
+    logo = image.convert("RGBA")
+    logo.putalpha(alpha)
+    bbox = logo.getbbox()
+    if bbox:
+        logo = logo.crop(bbox)
+    # Upscale so large icons stay crisp.
+    master = 2048
+    scale = master / max(logo.width, logo.height)
+    if scale > 1:
+        logo = logo.resize(
+            (round(logo.width * scale), round(logo.height * scale)),
+            Image.LANCZOS,
+        )
+    return logo
 
 
 def rounded_mask(size: int, radius: int) -> Image.Image:
@@ -45,7 +72,14 @@ def icon(
 ) -> Image.Image:
     """Dark square (optionally rounded) with the mark filling it."""
     if ratio >= 1.0:
-        out = master.resize((size, size), Image.LANCZOS)
+        canvas = Image.new("RGBA", (size, size), BACKGROUND)
+        target = int(size * FULL_RATIO)
+        scaled = master.copy()
+        scaled.thumbnail((target, target), Image.LANCZOS)
+        canvas.alpha_composite(
+            scaled, ((size - scaled.width) // 2, (size - scaled.height) // 2)
+        )
+        out = canvas
     else:
         canvas = Image.new("RGBA", (size, size), BACKGROUND)
         target = int(size * ratio)
@@ -101,7 +135,7 @@ def write_adaptive_icon() -> None:
 
 
 def main() -> None:
-    master = load_master()
+    master = matte_logo()
     ASSET.parent.mkdir(parents=True, exist_ok=True)
     in_app = master.copy()
     in_app.thumbnail((360, 360), Image.LANCZOS)
