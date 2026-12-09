@@ -8,6 +8,7 @@ import 'package:my_reels/features/reels_feed/domain/reels_feed_models.dart';
 import 'package:my_reels/features/reels_feed/presentation/reels_feed_notifier.dart';
 import 'package:my_reels/features/reels_feed/presentation/reels_feed_screen.dart';
 import 'package:my_reels/features/reels_feed/presentation/widgets/reels_clip_page.dart';
+import 'package:my_reels/features/settings/presentation/settings_notifier.dart';
 import 'package:my_reels/theme/reel_vault_tokens.dart';
 
 /// A reel feed built from an explicit list of clips, opened on top of the
@@ -195,7 +196,11 @@ class _ReelScopeViewerState extends ConsumerState<ReelScopeViewer> {
           PageView.builder(
             controller: _controller,
             scrollDirection: Axis.vertical,
-            physics: const ReelsSnapScrollPhysics(),
+            physics: ReelsSnapScrollPhysics(
+              speedScale: ref.watch(
+                settingsNotifierProvider.select((s) => s.snapSpeed),
+              ),
+            ),
             itemCount: clips.length,
             onPageChanged: (index) {
               if (index < 0 || index >= clips.length) return;

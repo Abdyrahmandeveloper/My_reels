@@ -12,6 +12,7 @@ import 'package:my_reels/features/reels_feed/domain/reels_feed_models.dart';
 import 'package:my_reels/features/reels_feed/presentation/reels_feed_notifier.dart';
 import 'package:my_reels/features/reels_feed/presentation/widgets/reels_clip_page.dart';
 import 'package:my_reels/features/reels_feed/presentation/widgets/reels_top_header.dart';
+import 'package:my_reels/features/settings/presentation/settings_notifier.dart';
 import 'package:my_reels/theme/reel_vault_tokens.dart';
 
 class ReelsFeedScreen extends ConsumerStatefulWidget {
@@ -168,6 +169,9 @@ class _ReelsFeedScreenState extends ConsumerState<ReelsFeedScreen>
     final clips = ref.watch(reelsClipsProvider);
     final feed = ref.watch(reelsFeedNotifierProvider);
     final prefs = ref.watch(libraryPrefsProvider);
+    final snapSpeed = ref.watch(
+      settingsNotifierProvider.select((s) => s.snapSpeed),
+    );
     final tabActive = ref.watch(appNavTabProvider) == AppNavTab.reels;
 
     final folderFilterKey = prefs.feedFolderIds?.join(',') ?? 'all';
@@ -265,7 +269,7 @@ class _ReelsFeedScreenState extends ConsumerState<ReelsFeedScreen>
           // player screen, and building them mid-drag was the other half of
           // the heavy scroll. The preload cache still warms their players.
           allowImplicitScrolling: false,
-          physics: const ReelsSnapScrollPhysics(),
+          physics: ReelsSnapScrollPhysics(speedScale: snapSpeed),
           // PageView adds its own PageScrollPhysics on top when snapping is
           // on, and that spring is the reason the feed kept its slow landing
           // no matter what ReelsSnapScrollPhysics said. Turning its own snap
@@ -308,11 +312,18 @@ class _ReelsFeedScreenState extends ConsumerState<ReelsFeedScreen>
 /// stop. This physics keeps one speed after the finger leaves the screen and
 /// stops on the page edge, so the turn feels direct.
 class ReelsSnapScrollPhysics extends PageScrollPhysics {
-  const ReelsSnapScrollPhysics({super.parent});
+  const ReelsSnapScrollPhysics({this.speedScale = 1.0, super.parent});
+
+  /// The tuned landing speed, set by the swipe speed slider in settings.
+  /// 1.0 keeps the default timings; above 1 lands sooner, below 1 slower.
+  final double speedScale;
 
   @override
   ReelsSnapScrollPhysics applyTo(ScrollPhysics? ancestor) {
-    return ReelsSnapScrollPhysics(parent: buildParent(ancestor));
+    return ReelsSnapScrollPhysics(
+      speedScale: speedScale,
+      parent: buildParent(ancestor),
+    );
   }
 
   @override
@@ -344,9 +355,12 @@ class ReelsSnapScrollPhysics extends PageScrollPhysics {
     // The slide that runs by itself after the finger lifts. It keeps the speed
     // the finger had, never slower than this floor, and always ends in 101 ms,
     // so the next reel is on screen almost at once and never drifts in.
-    // The user tuned this by hand: 3% slower, 5% more, then 3% again.
-    final speed = math.max(velocity.abs(), 3217.0);
-    final seconds = (distance.abs() / speed).clamp(0.044, 0.101);
+    // The user tuned this by hand: 3% slower, 5% more, then 3% again. The
+    // settings slider scales that tuned timing, so 1.0 is the exact default.
+    final scale = speedScale > 0 ? speedScale : 1.0;
+    final speed = math.max(velocity.abs(), 3217.0 * scale);
+    final seconds = (distance.abs() / speed)
+        .clamp(0.044 / scale, 0.101 / scale);
     return _SteadySnapSimulation(
       start: position.pixels,
       end: target,

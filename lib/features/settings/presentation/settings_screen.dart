@@ -79,6 +79,7 @@ class SettingsScreen extends ConsumerWidget {
                       children: [
                         const _LibrarySummaryStrip(),
                         const _SectionLabel('Playback'),
+                        const _SwipeSpeedSlider(),
                         _SettingsRow(
                           icon: MaterialSymbols.volumeOff,
                           title: 'Start Videos Muted',
@@ -403,6 +404,90 @@ class _LibrarySummaryStrip extends ConsumerWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _SwipeSpeedSlider extends ConsumerWidget {
+  const _SwipeSpeedSlider();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final tokens = context.tokens;
+    final speed = ref.watch(
+      settingsNotifierProvider.select((s) => s.snapSpeed),
+    );
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        ReelVaultTokens.gutterLg,
+        ReelVaultTokens.gutterMd,
+        ReelVaultTokens.gutterLg,
+        ReelVaultTokens.gutterXs,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                MaterialSymbols.speed,
+                size: 22,
+                color: tokens.onSurfaceVariant,
+              ),
+              const SizedBox(width: ReelVaultTokens.gutterMd),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Text(
+                      'Swipe Speed',
+                      style: ReelVaultTypography.titleMd,
+                    ),
+                    Text(
+                      'How fast the next reel lands after a swipe',
+                      style: ReelVaultTypography.labelSm.copyWith(
+                        color: tokens.onSurfaceVariant,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: ReelVaultTokens.gutterMd),
+              Text(
+                '${speed.toStringAsFixed(2)}×',
+                style: ReelVaultTypography.labelMd.copyWith(
+                  color: tokens.accent,
+                ),
+              ),
+            ],
+          ),
+          SliderTheme(
+            data: SliderTheme.of(context).copyWith(
+              trackHeight: 3,
+              activeTrackColor: tokens.accent,
+              inactiveTrackColor: tokens.surfaceContainerHigh,
+              thumbColor: tokens.accent,
+              overlayColor: tokens.accent.withValues(alpha: 0.16),
+              thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 9),
+              overlayShape: const RoundSliderOverlayShape(overlayRadius: 18),
+            ),
+            child: Slider(
+              value: speed,
+              min: SettingsNotifier.minSnapSpeed,
+              max: SettingsNotifier.maxSnapSpeed,
+              divisions: 20,
+              semanticFormatterCallback: (value) =>
+                  '${value.toStringAsFixed(2)} times the default speed',
+              onChanged: (value) =>
+                  ref.read(settingsNotifierProvider.notifier).setSnapSpeed(value),
+            ),
+          ),
+        ],
       ),
     );
   }

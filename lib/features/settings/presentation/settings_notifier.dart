@@ -22,6 +22,7 @@ class SettingsState {
     required this.autoScan,
     required this.confirmDelete,
     required this.feedOrder,
+    required this.snapSpeed,
     required this.cacheMb,
     required this.cacheCleared,
   });
@@ -32,6 +33,11 @@ class SettingsState {
   final bool autoScan;
   final bool confirmDelete;
   final FeedOrder feedOrder;
+
+  /// How fast the next reel lands after the finger lifts, as a factor of the
+  /// tuned default: 0.5 is the slowest, 1.5 the fastest, 1.0 the default.
+  final double snapSpeed;
+
   final double cacheMb;
   final bool cacheCleared;
 
@@ -44,6 +50,7 @@ class SettingsState {
     bool? autoScan,
     bool? confirmDelete,
     FeedOrder? feedOrder,
+    double? snapSpeed,
     double? cacheMb,
     bool? cacheCleared,
   }) {
@@ -54,6 +61,7 @@ class SettingsState {
       autoScan: autoScan ?? this.autoScan,
       confirmDelete: confirmDelete ?? this.confirmDelete,
       feedOrder: feedOrder ?? this.feedOrder,
+      snapSpeed: snapSpeed ?? this.snapSpeed,
       cacheMb: cacheMb ?? this.cacheMb,
       cacheCleared: cacheCleared ?? this.cacheCleared,
     );
@@ -67,6 +75,12 @@ final class SettingsNotifier extends Notifier<SettingsState> {
   static const String _autoScanKey = 'settings.autoScan';
   static const String _confirmDeleteKey = 'settings.confirmDelete';
   static const String _feedOrderKey = 'settings.feedOrder';
+  static const String _snapSpeedKey = 'settings.snapSpeed';
+
+  /// Bounds of the swipe speed slider.
+  static const double minSnapSpeed = 0.5;
+  static const double maxSnapSpeed = 1.5;
+  static const double defaultSnapSpeed = 1.0;
 
   static const SettingsState _defaults = SettingsState(
     startMuted: true,
@@ -75,6 +89,7 @@ final class SettingsNotifier extends Notifier<SettingsState> {
     autoScan: true,
     confirmDelete: true,
     feedOrder: FeedOrder.newest,
+    snapSpeed: defaultSnapSpeed,
     cacheMb: 0,
     cacheCleared: false,
   );
@@ -102,6 +117,9 @@ final class SettingsNotifier extends Notifier<SettingsState> {
         (order) => order.name == orderName,
         orElse: () => _defaults.feedOrder,
       ),
+      snapSpeed: store
+          .readDouble(_snapSpeedKey, fallback: defaultSnapSpeed)
+          .clamp(minSnapSpeed, maxSnapSpeed),
       cacheMb: _currentCacheMb(),
       cacheCleared: false,
     );
@@ -119,6 +137,7 @@ final class SettingsNotifier extends Notifier<SettingsState> {
     store.write(_autoScanKey, state.autoScan);
     store.write(_confirmDeleteKey, state.confirmDelete);
     store.write(_feedOrderKey, state.feedOrder.name);
+    store.write(_snapSpeedKey, state.snapSpeed);
   }
 
   void toggleStartMuted() {
@@ -150,6 +169,13 @@ final class SettingsNotifier extends Notifier<SettingsState> {
     const values = FeedOrder.values;
     final nextIndex = (state.feedOrder.index + 1) % values.length;
     state = state.copyWith(feedOrder: values[nextIndex]);
+    _persist();
+  }
+
+  void setSnapSpeed(double value) {
+    final next = value.clamp(minSnapSpeed, maxSnapSpeed).toDouble();
+    if (next == state.snapSpeed) return;
+    state = state.copyWith(snapSpeed: next);
     _persist();
   }
 
