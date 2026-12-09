@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:my_reels/core/icons/material_symbols.dart';
@@ -30,6 +32,7 @@ class _ReelsFeedScreenState extends ConsumerState<ReelsFeedScreen>
   int _pageIndex = 0;
   String? _feedKey;
   String? _preloadKey;
+  Timer? _preloadTimer;
   bool _jumpScheduled = false;
   bool _routeVisible = true;
   bool _routeSubscribed = false;
@@ -67,6 +70,7 @@ class _ReelsFeedScreenState extends ConsumerState<ReelsFeedScreen>
   @override
   void dispose() {
     appRouteObserver.unsubscribe(this);
+    _preloadTimer?.cancel();
     _controller.dispose();
     super.dispose();
   }
@@ -135,13 +139,19 @@ class _ReelsFeedScreenState extends ConsumerState<ReelsFeedScreen>
 
   /// Warms the players of the clips next to the one on screen so a swipe
   /// starts playing immediately instead of sitting on a dark frame.
+  ///
+  /// The warm-up waits until the feed has settled. Opening two decoders in the
+  /// middle of a swipe is what made the feed feel heavy on phones that only
+  /// expose a few hardware decoders.
   void _schedulePreload(List<ReelClipItem> clips, int index) {
     if (clips.isEmpty) return;
     final key = '${clips[index].id}:$index:${clips.length}';
     if (_preloadKey == key) return;
     _preloadKey = key;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
+    _preloadTimer?.cancel();
+    _preloadTimer = Timer(const Duration(milliseconds: 320), () {
+      if (!mounted || !_controller.hasClients) return;
+      if (_controller.position.isScrollingNotifier.value) return;
       for (final offset in const [1, -1]) {
         final target = index + offset;
         if (target < 0 || target >= clips.length) continue;
@@ -250,7 +260,10 @@ class _ReelsFeedScreenState extends ConsumerState<ReelsFeedScreen>
         PageView.builder(
           controller: _controller,
           scrollDirection: Axis.vertical,
-          allowImplicitScrolling: true,
+          // Adjacent pages are not built during a swipe: each one is a full
+          // player screen, and building them mid-drag was the other half of
+          // the heavy scroll. The preload cache still warms their players.
+          allowImplicitScrolling: false,
           physics: const ReelsSnapScrollPhysics(),
           itemCount: clips.length,
           onPageChanged: (index) {

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
@@ -101,6 +102,7 @@ class _GalleryVideoViewState extends State<GalleryVideoView>
   bool _disposed = false;
   bool _needsRestart = false;
   int _loadToken = 0;
+  int _retryDelayMs = 400;
 
   @override
   void initState() {
@@ -119,6 +121,7 @@ class _GalleryVideoViewState extends State<GalleryVideoView>
       _failed = false;
       _loading = false;
       _needsRestart = true;
+      _retryDelayMs = 400;
       if (widget.autoLoad || widget.active) _load();
       return;
     }
@@ -299,9 +302,20 @@ class _GalleryVideoViewState extends State<GalleryVideoView>
     try {
       final preloaded = VideoPreloadCache.instance.take(widget.video.id);
       final VideoPlayerController controller;
-      if (preloaded != null) {
+      if (preloaded != null &&
+          preloaded.value.isInitialized &&
+          !preloaded.value.hasError) {
         controller = preloaded;
       } else {
+        if (preloaded != null) {
+          // A warm player can still be unusable (its decoder was released
+          // while it waited in the cache). Drop it and open the file again.
+          try {
+            await preloaded.dispose();
+          } catch (_) {
+            // Already detached.
+          }
+        }
         final file = await widget.video.entity!.file;
         if (file == null) throw StateError('Video file is unavailable');
         created = VideoPlayerController.file(file);
@@ -337,6 +351,7 @@ class _GalleryVideoViewState extends State<GalleryVideoView>
       VideoPreloadCache.instance.claim(widget.video.id);
       _loading = false;
       _failed = false;
+      _retryDelayMs = 400;
       setState(() {});
       widget.onControllerReady?.call(controller);
       if (widget.active && !widget.paused) {
@@ -348,13 +363,7 @@ class _GalleryVideoViewState extends State<GalleryVideoView>
       _loading = false;
       if (_disposed || !mounted || token != _loadToken) return;
       setState(() => _failed = true);
-      // One automatic retry: a decoder can be busy for a moment after a swipe
-      // or right after another clip was released.
-      _retryTimer?.cancel();
-      _retryTimer = Timer(const Duration(milliseconds: 360), () {
-        if (!mounted || _disposed || _loading) return;
-        _load();
-      });
+      _scheduleRetry();
     } finally {
       final local = created;
       if (!adopted && local != null) {
@@ -365,6 +374,30 @@ class _GalleryVideoViewState extends State<GalleryVideoView>
         }
       }
     }
+  }
+
+  /// A decoder can be busy for a moment while another clip is released. The
+  /// visible clip therefore retries on its own with a growing delay, because
+  /// the story overlay sits above this view and never lets a tap reach a
+  /// "Tap to retry" badge.
+  void _scheduleRetry() {
+    _retryTimer?.cancel();
+    final delay = _retryDelayMs;
+    _retryDelayMs = math.min(_retryDelayMs * 2, 5000);
+    _retryTimer = Timer(Duration(milliseconds: delay), () {
+      if (!mounted || _disposed || _loading || !widget.active) return;
+      setState(() => _failed = false);
+      _load();
+    });
+  }
+
+  /// A direct tap on the badge (Reels and the home cards) retries at once.
+  void _retryNow() {
+    _retryTimer?.cancel();
+    _retryDelayMs = 400;
+    if (_loading || _disposed) return;
+    setState(() => _failed = false);
+    _load();
   }
 
   void _disposeController() {
@@ -448,22 +481,29 @@ class _GalleryVideoViewState extends State<GalleryVideoView>
           ),
         if (widget.showLoadingIndicator && _failed)
           Center(
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-              decoration: BoxDecoration(
-                color: Colors.black.withValues(alpha: 0.55),
-                borderRadius: BorderRadius.circular(999),
-              ),
-              child: const Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.refresh_rounded, size: 16, color: Colors.white),
-                  SizedBox(width: 6),
-                  Text(
-                    'Tap to retry',
-                    style: TextStyle(color: Colors.white, fontSize: 12),
-                  ),
-                ],
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: _retryNow,
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 8,
+                ),
+                decoration: BoxDecoration(
+                  color: Colors.black.withValues(alpha: 0.55),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: const Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.refresh_rounded, size: 16, color: Colors.white),
+                    SizedBox(width: 6),
+                    Text(
+                      'Tap to retry',
+                      style: TextStyle(color: Colors.white, fontSize: 12),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),

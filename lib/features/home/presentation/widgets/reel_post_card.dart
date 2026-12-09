@@ -1,5 +1,4 @@
 import 'dart:ui';
-import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -196,19 +195,21 @@ class _PostVideoPreviewState extends ConsumerState<_PostVideoPreview> {
     });
   }
 
+  /// A card plays only while the middle of the feed sits inside it. Two cards
+  /// can both be half on screen, and an area test used to keep the card the
+  /// user already scrolled past active: its player paused the new card, and it
+  /// stayed silent even after the user scrolled back to it. The centre line
+  /// belongs to exactly one card, so the card on screen always plays.
   void _updateVisibility() {
     final renderObject = context.findRenderObject();
     if (renderObject is! RenderBox || !renderObject.hasSize) return;
+    final viewport = Scrollable.maybeOf(context)?.context.findRenderObject();
+    if (viewport is! RenderBox || !viewport.hasSize) return;
     final top = renderObject.localToGlobal(Offset.zero).dy;
-    final height = renderObject.size.height;
-    if (height <= 0) return;
-    final screenHeight = MediaQuery.sizeOf(context).height;
-    final visibleHeight =
-        (math.min(top + height, screenHeight) - math.max(top, 0.0)).clamp(
-          0.0,
-          height,
-        );
-    final nextVisible = visibleHeight / height >= 0.55;
+    final bottom = top + renderObject.size.height;
+    final center = viewport.localToGlobal(Offset.zero).dy +
+        viewport.size.height / 2;
+    final nextVisible = top <= center && bottom >= center;
     if (nextVisible != _visible) {
       setState(() => _visible = nextVisible);
       if (nextVisible && widget.active) {

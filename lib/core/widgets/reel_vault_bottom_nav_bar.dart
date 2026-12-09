@@ -92,7 +92,7 @@ class ReelVaultBottomNavBar extends ConsumerWidget {
   }
 }
 
-class _NavIconButton extends StatelessWidget {
+class _NavIconButton extends StatefulWidget {
   const _NavIconButton({
     required this.label,
     required this.icon,
@@ -106,20 +106,51 @@ class _NavIconButton extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
+  State<_NavIconButton> createState() => _NavIconButtonState();
+}
+
+class _NavIconButtonState extends State<_NavIconButton> {
+  bool _pressed = false;
+
+  void _setPressed(bool pressed) {
+    if (_pressed == pressed) return;
+    setState(() => _pressed = pressed);
+  }
+
+  @override
   Widget build(BuildContext context) {
     final tokens = context.tokens;
 
     return Semantics(
       button: true,
-      selected: isActive,
-      label: label,
+      selected: widget.isActive,
+      label: widget.label,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: Icon(
-          icon,
-          size: 26,
-          color: isActive ? tokens.onSurface : tokens.onSurfaceVariant,
+        onTapDown: (_) => _setPressed(true),
+        onTapUp: (_) => _setPressed(false),
+        onTapCancel: () => _setPressed(false),
+        onTap: widget.onTap,
+        // The whole area around the icon reacts, not only the glyph: a thumb
+        // that lands a little off the icon still selects the tab and sees the
+        // press, instead of a tap that seems to do nothing.
+        child: SizedBox(
+          width: 56,
+          height: 48,
+          child: Center(
+            child: AnimatedScale(
+              scale: _pressed ? 0.86 : 1,
+              duration: const Duration(milliseconds: 110),
+              curve: Curves.easeOut,
+              child: Icon(
+                widget.icon,
+                size: 26,
+                color: widget.isActive
+                    ? tokens.onSurface
+                    : tokens.onSurfaceVariant,
+              ),
+            ),
+          ),
         ),
       ),
     );

@@ -8,7 +8,7 @@ network. Likes, saves, tags, folders and watch history stay on the device.
 ![Flutter](https://img.shields.io/badge/Flutter-3.41.4-02569B?logo=flutter)
 ![Dart](https://img.shields.io/badge/Dart-3.11.1-0175C2?logo=dart)
 ![Platform](https://img.shields.io/badge/Android-API%2021%2B-3DDC84?logo=android)
-![License](https://img.shields.io/badge/license-MIT-blue)
+![License](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)
 
 ---
 
@@ -234,6 +234,13 @@ manually from the Actions tab.
 - [ ] Folder skipping directly in the Reels feed
 - [ ] Turkish localization
 - [ ] Unit tests for smart collections, saved scopes and storage cleanup
+
+## License
+
+My Reels is dual licensed. You may use it under either of these licenses:
+
+- **MIT** — see [LICENSE](LICENSE)
+- **Apache License 2.0** — see [LICENSE-APACHE](LICENSE-APACHE)
 
 ## Credits
 
