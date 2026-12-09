@@ -12,6 +12,30 @@ import 'package:my_reels/features/smart_collections/domain/smart_collection.dart
 final class ReelsFeedNotifier extends Notifier<ReelsFeedState> {
   int _seedCounter = 0;
 
+  /// The last clip the user was on, per feed scope (album, collection, sort
+  /// mode and shuffle seed). Reopening the same scope resumes there instead of
+  /// jumping back to the first clip. This is what keeps a hand-off clip from
+  /// throwing the whole feed back to the start.
+  final Map<String, String> _lastClipByScope = <String, String>{};
+
+  /// Identifies the ordered feed a position belongs to. The focused clip is
+  /// left out on purpose: opening a clip from Search must not create a new
+  /// scope, so the feed the user was on can still be found again.
+  static String scopeKeyOf(ReelsFeedState state) =>
+      '${state.folderId ?? 'all'}|${state.collection?.name ?? '-'}|'
+      '${state.sortMode}|${state.shuffleSeed}';
+
+  /// Remembers the clip the user is looking at in the current scope.
+  void rememberClip(String clipId) {
+    final key = scopeKeyOf(state);
+    if (_lastClipByScope[key] == clipId) return;
+    _lastClipByScope[key] = clipId;
+  }
+
+  /// The clip to show when [state]'s scope is opened again, if it still exists.
+  String? resumeClipId(ReelsFeedState state) =>
+      _lastClipByScope[scopeKeyOf(state)];
+
   @override
   ReelsFeedState build() {
     return ReelsFeedState(shuffleSeed: _nextSeed());

@@ -239,7 +239,7 @@ class _GalleryVideoViewState extends State<GalleryVideoView>
   void _verifyPlayback(VideoPlayerController controller) {
     _verifyTimer?.cancel();
     final startedAt = controller.value.position;
-    var attempts = 0;
+    var retried = false;
 
     void check() {
       if (!mounted || _disposed) return;
@@ -247,20 +247,17 @@ class _GalleryVideoViewState extends State<GalleryVideoView>
       if (!widget.active || widget.paused) return;
       final value = controller.value;
       if (!value.isInitialized || value.hasError) return;
-      if (value.isPlaying && value.position != startedAt) return;
-      attempts++;
-      try {
-        controller.seekTo(value.position);
-      } catch (_) {
-        // A seek on a dissolving controller is harmless.
-      }
+      // A moved position is the only real proof that the decoder is running.
+      if (value.position != startedAt) return;
+      if (retried) return;
+      retried = true;
+      // No seek here: seeking re-displayed the first frames of the clip. Only
+      // a stopped player needs a second play() call, and only once.
       _play(controller);
-      if (attempts < 3) {
-        _verifyTimer = Timer(const Duration(milliseconds: 260), check);
-      }
+      _verifyTimer = Timer(const Duration(milliseconds: 320), check);
     }
 
-    _verifyTimer = Timer(const Duration(milliseconds: 280), check);
+    _verifyTimer = Timer(const Duration(milliseconds: 300), check);
   }
 
   /// Pulling down the notification shade or a quick-settings panel reports

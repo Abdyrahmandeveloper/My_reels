@@ -71,16 +71,28 @@ class _ReelsFeedScreenState extends ConsumerState<ReelsFeedScreen>
     super.dispose();
   }
 
-  /// A new folder selection, collection or hand-off clip starts a fresh feed
-  /// at the first clip without tearing down the live video controllers.
-  void _resetFeed() {
-    _pageIndex = 0;
-    _anchorClipId = null;
+  /// A new folder selection, collection or hand-off clip changes the feed.
+  ///
+  /// A hand-off clip is shown, and any other change goes back to the clip the
+  /// user was on in that same feed (the same album, sort mode and shuffle),
+  /// so tapping the Reels tab or pressing back from another tab does not throw
+  /// the user back to the first clip.
+  void _startFeedAt(ReelsFeedState feed, List<ReelClipItem> clips) {
+    final notifier = ref.read(reelsFeedNotifierProvider.notifier);
+    final targetId = feed.focusedClipId ?? notifier.resumeClipId(feed);
+    var target = 0;
+    if (targetId != null) {
+      final index = clips.indexWhere((clip) => clip.id == targetId);
+      if (index >= 0) target = index;
+    }
+    _pageIndex = target;
+    _anchorClipId = clips.isEmpty ? null : clips[target].id;
     _preloadKey = null;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !_controller.hasClients) return;
-      if ((_controller.page ?? 0).abs() < 0.01) return;
-      _controller.jumpToPage(0);
+      final page = _controller.page ?? 0;
+      if ((page - target).abs() < 0.01) return;
+      _controller.jumpToPage(target);
     });
   }
 
@@ -93,6 +105,12 @@ class _ReelsFeedScreenState extends ConsumerState<ReelsFeedScreen>
         : clips.indexWhere((clip) => clip.id == _anchorClipId);
     final target = found >= 0 ? found : _pageIndex.clamp(0, clips.length - 1);
     _pageIndex = target;
+    // The clip under the user was removed (deleted or hidden): move the saved
+    // position to the clip that slides into its slot, so the next visit to
+    // this feed starts there instead of at the first clip.
+    if (_anchorClipId != null && found < 0) {
+      ref.read(reelsFeedNotifierProvider.notifier).rememberClip(clips[target].id);
+    }
     _anchorClipId = clips[target].id;
 
     if (!_controller.hasClients) return;
@@ -148,7 +166,7 @@ class _ReelsFeedScreenState extends ConsumerState<ReelsFeedScreen>
         '${feed.focusedClipId ?? '-'}';
     if (_feedKey != feedKey) {
       _feedKey = feedKey;
-      _resetFeed();
+      _startFeedAt(feed, clips);
     }
 
     if (clips.isEmpty) {
@@ -241,6 +259,9 @@ class _ReelsFeedScreenState extends ConsumerState<ReelsFeedScreen>
               _pageIndex = index;
               _anchorClipId = clips[index].id;
             });
+            ref
+                .read(reelsFeedNotifierProvider.notifier)
+                .rememberClip(clips[index].id);
           },
           itemBuilder: (context, index) {
             final clip = clips[index];

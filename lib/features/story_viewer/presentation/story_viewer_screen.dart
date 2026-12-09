@@ -116,13 +116,13 @@ class _StoryViewerScreenState extends ConsumerState<StoryViewerScreen>
     }
   }
 
-  /// Swipe right: skip the rest of this folder and open the next one at its
+  /// Swipe left: skip the rest of this folder and open the next one at its
   /// first clip, without watching the clips in between.
   void _nextFolder() {
     ref.read(storyViewerProvider.notifier).nextSet();
   }
 
-  /// Swipe left: open the previous folder at its first clip. At the first
+  /// Swipe right: open the previous folder at its first clip. At the first
   /// folder the swipe does nothing.
   void _previousFolder() {
     ref.read(storyViewerProvider.notifier).previousSet();
@@ -230,6 +230,9 @@ class _StoryViewerScreenState extends ConsumerState<StoryViewerScreen>
                       active: !state.isPaused,
                       muted: state.isMuted,
                       loop: false,
+                      // Show the whole frame. Filling the screen cropped tall
+                      // clips until some videos looked zoomed in.
+                      alwaysContain: true,
                     )
                   else
                     MediaThumbnail(image: clip.image, decodeSize: 1290),
@@ -319,11 +322,13 @@ class _StoryTapZones extends StatelessWidget {
   Widget build(BuildContext context) {
     return GestureDetector(
       behavior: HitTestBehavior.translucent,
+      // The story moves with the finger: swiping left brings the next folder
+      // in from the right, swiping right goes back to the previous folder.
       onHorizontalDragEnd: (details) {
         final velocity = details.primaryVelocity ?? 0;
-        if (velocity > 250) {
+        if (velocity < -250) {
           onNextFolder();
-        } else if (velocity < -250) {
+        } else if (velocity > 250) {
           onPreviousFolder();
         }
       },

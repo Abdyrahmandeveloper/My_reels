@@ -183,10 +183,18 @@ class _ActivityScreenState extends ConsumerState<ActivityScreen> {
   }
 
   List<_ActivityGroup> _groupEntries(List<_ActivityEntry> entries) {
+    // Compare calendar days, not elapsed hours: a like from yesterday 23:00
+    // is only two hours old at 01:00, but it still belongs to Yesterday. The
+    // old duration-based check put it under Today until a full 24 hours had
+    // passed.
     final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
     final buckets = <String, List<_ActivityEntry>>{};
     for (final entry in entries) {
-      final label = switch (now.difference(entry.event.at).inDays) {
+      final at = entry.event.at;
+      final day = DateTime(at.year, at.month, at.day);
+      final days = today.difference(day).inDays;
+      final label = switch (days) {
         <= 0 => 'Today',
         1 => 'Yesterday',
         < 7 => 'This Week',
@@ -198,7 +206,11 @@ class _ActivityScreenState extends ConsumerState<ActivityScreen> {
     return [
       for (final label in order)
         if (buckets[label]?.isNotEmpty ?? false)
-          _ActivityGroup(label, buckets[label]!),
+          _ActivityGroup(
+            label,
+            [...buckets[label]!]
+              ..sort((a, b) => b.event.at.compareTo(a.event.at)),
+          ),
     ];
   }
 }
