@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:my_reels/features/folders/domain/folders_models.dart';
+import 'package:my_reels/features/folders/presentation/folder_cover_notifier.dart';
 import 'package:my_reels/features/library/domain/gallery_models.dart';
 import 'package:my_reels/features/library/presentation/interactions_notifier.dart';
 import 'package:my_reels/features/library/presentation/library_notifier.dart';
@@ -18,6 +19,7 @@ final class FoldersNotifier extends Notifier<FoldersState> {
     final libraryState = ref.watch(libraryProvider);
     final library = libraryState.library;
     final prefs = ref.watch(libraryPrefsProvider);
+    final pickedCovers = ref.watch(folderCoverProvider).coverByFolder;
 
     if (library == null) {
       return FoldersState(
@@ -50,9 +52,10 @@ final class FoldersNotifier extends Notifier<FoldersState> {
           statsLabel:
               '${formatClipCount(folderVideos.length)} · ${formatBytes(bytes)}',
           cover:
-              folder.cover != null && !interactions.isHidden(folder.cover!.id)
-              ? folder.cover!.thumbnail
-              : folderVideos.first.thumbnail,
+              _pickedCover(folderVideos, pickedCovers[folder.id])?.thumbnail ??
+              (folder.cover != null && !interactions.isHidden(folder.cover!.id)
+                  ? folder.cover!.thumbnail
+                  : folderVideos.first.thumbnail),
           clipCount: folderVideos.length,
           path: folder.path,
           totalBytes: bytes,
@@ -78,7 +81,9 @@ final class FoldersNotifier extends Notifier<FoldersState> {
           statsLabel:
               '${formatClipCount(likedVideos.length)} · '
               '${formatBytes(likedBytes)}',
-          cover: likedVideos.first.thumbnail,
+          cover:
+              _pickedCover(likedVideos, pickedCovers['liked'])?.thumbnail ??
+              likedVideos.first.thumbnail,
           clipCount: likedVideos.length,
           path: 'Liked collection',
           totalBytes: likedBytes,
@@ -106,6 +111,16 @@ final class FoldersNotifier extends Notifier<FoldersState> {
       selectedFolderId: keepOpen ? _openFolderId : null,
       gridView: _gridView,
     );
+  }
+
+  /// The clip the user picked as this folder's cover, if it is still in the
+  /// folder. A deleted or hidden clip falls back to the automatic cover.
+  GalleryVideo? _pickedCover(List<GalleryVideo> videos, String? videoId) {
+    if (videoId == null) return null;
+    for (final video in videos) {
+      if (video.id == videoId) return video;
+    }
+    return null;
   }
 
   Duration _durationOf(List<GalleryVideo> videos) {

@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:my_reels/features/folders/presentation/folder_cover_notifier.dart';
 import 'package:my_reels/features/library/domain/gallery_models.dart';
 import 'package:my_reels/features/library/presentation/interactions_notifier.dart';
 import 'package:my_reels/features/library/presentation/library_notifier.dart';
@@ -149,6 +150,10 @@ final reelsClipsProvider = Provider<List<ReelClipItem>>((ref) {
   final interactions = ref.watch(interactionsProvider);
   final prefs = ref.watch(libraryPrefsProvider);
   final history = ref.watch(watchHistoryProvider);
+  final covers = resolvedFolderCovers(
+    library,
+    ref.watch(folderCoverProvider).coverByFolder,
+  );
 
   final scope = feed.folderId ?? 'all';
   final collection = feed.collection;
@@ -196,7 +201,13 @@ final reelsClipsProvider = Provider<List<ReelClipItem>>((ref) {
 
   return List<ReelClipItem>.unmodifiable([
     for (final video in anchored)
-      buildReelClip(video, library, interactions, scope: scope),
+      buildReelClip(
+        video,
+        library,
+        interactions,
+        scope: scope,
+        covers: covers,
+      ),
   ]);
 });
 
@@ -212,6 +223,7 @@ ReelClipItem buildReelClip(
   GalleryLibrary library,
   InteractionsState interactions, {
   String? scope,
+  Map<String, MediaImage> covers = const {},
 }) {
   final folderId =
       scope == null ||
@@ -222,7 +234,7 @@ ReelClipItem buildReelClip(
       ? video.folderIds.firstOrNull ?? 'all'
       : scope;
   final folder = library.folderById(folderId);
-  final avatar = folder?.cover?.thumbnail ?? video.thumbnail;
+  final avatar = covers[folderId] ?? folder?.cover?.thumbnail ?? video.thumbnail;
 
   return ReelClipItem(
     video: video,

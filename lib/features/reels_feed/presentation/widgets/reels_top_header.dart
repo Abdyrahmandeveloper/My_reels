@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:my_reels/core/icons/material_symbols.dart';
 import 'package:my_reels/core/widgets/my_reels_sheet.dart';
 import 'package:my_reels/core/widgets/my_reels_switch.dart';
+import 'package:my_reels/features/folders/presentation/folder_cover_notifier.dart';
 import 'package:my_reels/features/library/domain/gallery_models.dart';
 import 'package:my_reels/features/library/presentation/library_notifier.dart';
 import 'package:my_reels/features/library/presentation/library_prefs_notifier.dart';
@@ -347,6 +348,12 @@ Future<void> showFeedFoldersSheet(BuildContext context, WidgetRef ref) {
                 .where((folder) => !folder.isAll && !folder.isLiked)
                 .toList() ??
             const <GalleryFolder>[];
+        final covers = library == null
+            ? const <String, MediaImage>{}
+            : resolvedFolderCovers(
+                library,
+                sheetRef.watch(folderCoverProvider).coverByFolder,
+              );
 
         void toggleFolder(String folderId) {
           sheetRef
@@ -382,7 +389,7 @@ Future<void> showFeedFoldersSheet(BuildContext context, WidgetRef ref) {
               _FeedFolderRow(
                 title: folder.name,
                 subtitle: formatClipCount(folder.videoCount),
-                cover: folder.cover?.thumbnail,
+                cover: covers[folder.id] ?? folder.cover?.thumbnail,
                 selected: prefs.isInFeed(folder.id),
                 onTap: () => toggleFolder(folder.id),
               ),

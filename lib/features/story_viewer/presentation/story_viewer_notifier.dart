@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:my_reels/features/folders/presentation/folder_cover_notifier.dart';
 import 'package:my_reels/features/library/domain/gallery_models.dart';
 import 'package:my_reels/features/library/presentation/interactions_notifier.dart';
 import 'package:my_reels/features/library/presentation/library_notifier.dart';
@@ -57,6 +58,7 @@ final class StoryViewerNotifier extends Notifier<StoryViewerState> {
     if (library == null || library.videos.isEmpty) return;
     final interactions = ref.read(interactionsProvider);
     final hiddenFolders = ref.read(libraryPrefsProvider).hiddenFolderIds;
+    final pickedCovers = ref.read(folderCoverProvider).coverByFolder;
 
     StorySet? buildSet({
       required String id,
@@ -119,14 +121,29 @@ final class StoryViewerNotifier extends Notifier<StoryViewerState> {
     for (final folder in library.folders) {
       if (folder.isAll || folder.isLiked) continue;
       if (hiddenFolders.contains(folder.id)) continue;
+      final folderVideos = library.videosIn(
+        folder.id,
+        likedIds: interactions.likedIds,
+      );
+      final pickedId = pickedCovers[folder.id];
+      GalleryVideo? picked;
+      if (pickedId != null) {
+        for (final video in folderVideos) {
+          if (video.id == pickedId) {
+            picked = video;
+            break;
+          }
+        }
+      }
       final set = buildSet(
         id: folder.id,
         title: folder.name,
         avatar:
+            picked?.thumbnail ??
             folder.cover?.thumbnail ??
-            (library.videosIn(folder.id).firstOrNull?.thumbnail ??
+            (folderVideos.firstOrNull?.thumbnail ??
                 library.videos.first.thumbnail),
-        videos: library.videosIn(folder.id, likedIds: interactions.likedIds),
+        videos: folderVideos,
       );
       if (set != null) sets.add(set);
     }

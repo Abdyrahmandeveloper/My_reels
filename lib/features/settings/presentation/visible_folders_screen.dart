@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:my_reels/core/icons/material_symbols.dart';
 import 'package:my_reels/core/widgets/my_reels_switch.dart';
 import 'package:my_reels/core/widgets/pressable_scale.dart';
+import 'package:my_reels/features/folders/presentation/folder_cover_notifier.dart';
 import 'package:my_reels/features/library/domain/gallery_models.dart';
 import 'package:my_reels/features/library/presentation/library_notifier.dart';
 import 'package:my_reels/features/library/presentation/library_prefs_notifier.dart';
@@ -56,6 +57,12 @@ class _VisibleFoldersScreenState extends ConsumerState<VisibleFoldersScreen> {
     final visibleCount = folders
         .where((folder) => prefs.isVisible(folder.id))
         .length;
+    final covers = library == null
+        ? const <String, MediaImage>{}
+        : resolvedFolderCovers(
+            library,
+            ref.watch(folderCoverProvider).coverByFolder,
+          );
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: const SystemUiOverlayStyle(
@@ -157,6 +164,7 @@ class _VisibleFoldersScreenState extends ConsumerState<VisibleFoldersScreen> {
                           for (final folder in folders)
                             _FolderVisibilityRow(
                               folder: folder,
+                              cover: covers[folder.id],
                               isVisible: prefs.isVisible(folder.id),
                               onChanged: () => ref
                                   .read(libraryPrefsProvider.notifier)
@@ -294,11 +302,15 @@ class _VisibleFoldersHeader extends StatelessWidget {
 class _FolderVisibilityRow extends StatelessWidget {
   const _FolderVisibilityRow({
     required this.folder,
+    required this.cover,
     required this.isVisible,
     required this.onChanged,
   });
 
   final GalleryFolder folder;
+
+  /// The cover the user picked for this folder, when there is one.
+  final MediaImage? cover;
   final bool isVisible;
   final VoidCallback onChanged;
 
@@ -315,9 +327,9 @@ class _FolderVisibilityRow extends StatelessWidget {
         children: [
           ClipRRect(
             borderRadius: BorderRadius.circular(ReelVaultTokens.radiusMd),
-            child: folder.cover != null
+            child: (cover ?? folder.cover?.thumbnail) != null
                 ? MediaThumbnail(
-                    image: folder.cover!.thumbnail,
+                    image: (cover ?? folder.cover!.thumbnail),
                     width: 44,
                     height: 44,
                     decodeSize: 132,

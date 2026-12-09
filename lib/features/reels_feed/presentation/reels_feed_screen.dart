@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -265,6 +266,11 @@ class _ReelsFeedScreenState extends ConsumerState<ReelsFeedScreen>
           // the heavy scroll. The preload cache still warms their players.
           allowImplicitScrolling: false,
           physics: const ReelsSnapScrollPhysics(),
+          // PageView adds its own PageScrollPhysics on top when snapping is
+          // on, and that spring is the reason the feed kept its slow landing
+          // no matter what ReelsSnapScrollPhysics said. Turning its own snap
+          // off lets ReelsSnapScrollPhysics do the whole job.
+          pageSnapping: false,
           itemCount: clips.length,
           onPageChanged: (index) {
             if (index < 0 || index >= clips.length) return;
@@ -294,8 +300,13 @@ class _ReelsFeedScreenState extends ConsumerState<ReelsFeedScreen>
   }
 }
 
-/// Snaps to the next reel with a stiff spring so the feed settles almost as
-/// soon as the finger leaves the screen instead of drifting to a slow stop.
+/// The page follows the finger exactly, and the next reel lands on one short,
+/// steady slide.
+///
+/// The old snap used a spring: it started fast, then crawled for the last part
+/// of the way, which looked like the page slid down on its own and slowed to a
+/// stop. This physics keeps one speed after the finger leaves the screen and
+/// stops on the page edge, so the turn feels direct.
 class ReelsSnapScrollPhysics extends PageScrollPhysics {
   const ReelsSnapScrollPhysics({super.parent});
 
@@ -314,10 +325,10 @@ class ReelsSnapScrollPhysics extends PageScrollPhysics {
     }
 
     final page = position.pixels / position.viewportDimension;
-    // A real flick always advances exactly one clip, even when the finger only
+    // A small flick always advances one clip, even when the finger only
     // travelled a few pixels. This is what makes the feed feel instant.
     double targetPage;
-    if (velocity.abs() > 80) {
+    if (velocity.abs() > 60) {
       final nearest = velocity > 0 ? page.ceilToDouble() : page.floorToDouble();
       targetPage = nearest == page ? page + (velocity > 0 ? 1 : -1) : nearest;
     } else {
@@ -327,23 +338,48 @@ class ReelsSnapScrollPhysics extends PageScrollPhysics {
         .clamp(position.minScrollExtent, position.maxScrollExtent)
         .toDouble();
 
-    if ((target - position.pixels).abs() < 0.5 && velocity.abs() < 40) {
-      return null;
-    }
+    final distance = target - position.pixels;
+    if (distance.abs() < 0.5) return null;
 
-    // A very stiff, light spring: the next clip drops into place almost the
-    // moment the finger leaves the screen instead of gliding to it. The loose
-    // velocity clamp keeps a hard flick from being damped down to a crawl.
-    return ScrollSpringSimulation(
-      SpringDescription.withDampingRatio(
-        mass: 0.08,
-        stiffness: 4200,
-        ratio: 1.0,
-      ),
-      position.pixels,
-      target,
-      velocity.clamp(-24000.0, 24000.0),
-      tolerance: const Tolerance(distance: 0.05, velocity: 6),
+    // The slide that runs by itself after the finger lifts. It keeps the speed
+    // the finger had, never slower than this floor, and always ends in 101 ms,
+    // so the next reel is on screen almost at once and never drifts in.
+    // The user tuned this by hand: 3% slower, 5% more, then 3% again.
+    final speed = math.max(velocity.abs(), 3217.0);
+    final seconds = (distance.abs() / speed).clamp(0.044, 0.101);
+    return _SteadySnapSimulation(
+      start: position.pixels,
+      end: target,
+      seconds: seconds,
     );
   }
+}
+
+/// A plain move from one page edge to the next at a constant speed. Unlike a
+/// spring it does not slow down near the target, so the reel lands instead of
+/// gliding to a stop.
+class _SteadySnapSimulation extends Simulation {
+  _SteadySnapSimulation({
+    required this.start,
+    required this.end,
+    required this.seconds,
+  });
+
+  final double start;
+  final double end;
+  final double seconds;
+
+  double get _speed => (end - start) / seconds;
+
+  @override
+  double x(double time) {
+    if (time >= seconds) return end;
+    return start + _speed * time;
+  }
+
+  @override
+  double dx(double time) => time >= seconds ? 0 : _speed;
+
+  @override
+  bool isDone(double time) => time >= seconds;
 }

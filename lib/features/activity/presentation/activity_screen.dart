@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:my_reels/core/icons/material_symbols.dart';
 import 'package:my_reels/core/widgets/pressable_scale.dart';
+import 'package:my_reels/features/folders/presentation/folder_cover_notifier.dart';
 import 'package:my_reels/features/library/domain/gallery_models.dart';
 import 'package:my_reels/features/library/presentation/interactions_notifier.dart';
 import 'package:my_reels/features/library/presentation/library_notifier.dart';
@@ -49,6 +50,12 @@ class _ActivityScreenState extends ConsumerState<ActivityScreen> {
     final tokens = context.tokens;
     final library = ref.watch(libraryProvider.select((s) => s.library));
     final interactions = ref.watch(interactionsProvider);
+    final covers = library == null
+        ? const <String, MediaImage>{}
+        : resolvedFolderCovers(
+            library,
+            ref.watch(folderCoverProvider).coverByFolder,
+          );
 
     final entries = <_ActivityEntry>[];
     if (library != null) {
@@ -65,7 +72,10 @@ class _ActivityScreenState extends ConsumerState<ActivityScreen> {
             event: event,
             video: video,
             folderName: folder?.name ?? video.folderName,
-            folderAvatar: folder?.cover?.thumbnail ?? video.thumbnail,
+            folderAvatar:
+                covers[folder?.id] ??
+                folder?.cover?.thumbnail ??
+                video.thumbnail,
           ),
         );
       }

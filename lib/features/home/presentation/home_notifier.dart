@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:my_reels/features/folders/presentation/folder_cover_notifier.dart';
 import 'package:my_reels/features/home/domain/home_models.dart';
 import 'package:my_reels/features/library/domain/gallery_models.dart';
 import 'package:my_reels/features/library/presentation/interactions_notifier.dart';
@@ -77,8 +78,14 @@ final homeClipsProvider = Provider<List<ReelClipItem>>((ref) {
     HomeSortMode.shuffle => trueShuffle(videos, seed: home.shuffleSeed),
   };
 
+  final covers = resolvedFolderCovers(
+    library,
+    ref.watch(folderCoverProvider).coverByFolder,
+  );
+
   return List<ReelClipItem>.unmodifiable([
-    for (final video in ordered) buildReelClip(video, library, interactions),
+    for (final video in ordered)
+      buildReelClip(video, library, interactions, covers: covers),
   ]);
 });
 
@@ -90,6 +97,7 @@ final homeStoriesProvider = Provider<List<FolderStory>>((ref) {
   final prefs = ref.watch(libraryPrefsProvider);
   final hidden = prefs.hiddenFolderIds;
   final interactions = ref.watch(interactionsProvider);
+  final pickedCovers = ref.watch(folderCoverProvider).coverByFolder;
 
   final stories = <FolderStory>[];
   final allVisible = library.videos
@@ -123,12 +131,22 @@ final homeStoriesProvider = Provider<List<FolderStory>>((ref) {
         .where((video) => !interactions.isHidden(video.id))
         .toList();
     if (folderVideos.isEmpty) continue;
+    final pickedId = pickedCovers[folder.id];
+    GalleryVideo? picked;
+    if (pickedId != null) {
+      for (final video in folderVideos) {
+        if (video.id == pickedId) {
+          picked = video;
+          break;
+        }
+      }
+    }
     stories.add(
       FolderStory(
         id: folder.id,
         label: folder.name,
         ringTone: index.isEven ? StoryRingTone.primary : StoryRingTone.subtle,
-        cover: folderVideos.first.thumbnail,
+        cover: picked?.thumbnail ?? folderVideos.first.thumbnail,
         clipCount: folderVideos.length.clamp(0, storyClipLimit),
       ),
     );
