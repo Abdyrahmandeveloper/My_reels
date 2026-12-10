@@ -59,10 +59,7 @@ class _VisibleFoldersScreenState extends ConsumerState<VisibleFoldersScreen> {
         .length;
     final covers = library == null
         ? const <String, MediaImage>{}
-        : resolvedFolderCovers(
-            library,
-            ref.watch(folderCoverProvider).coverByFolder,
-          );
+        : resolvedFolderCovers(library, ref.watch(folderCoverProvider));
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: const SystemUiOverlayStyle(

@@ -150,10 +150,7 @@ final reelsClipsProvider = Provider<List<ReelClipItem>>((ref) {
   final interactions = ref.watch(interactionsProvider);
   final prefs = ref.watch(libraryPrefsProvider);
   final history = ref.watch(watchHistoryProvider);
-  final covers = resolvedFolderCovers(
-    library,
-    ref.watch(folderCoverProvider).coverByFolder,
-  );
+  final covers = resolvedFolderCovers(library, ref.watch(folderCoverProvider));
 
   final scope = feed.folderId ?? 'all';
   final collection = feed.collection;

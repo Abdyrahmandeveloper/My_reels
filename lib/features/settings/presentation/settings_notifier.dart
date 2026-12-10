@@ -41,7 +41,9 @@ class SettingsState {
   final double cacheMb;
   final bool cacheCleared;
 
-  String get cacheLabel => '${cacheMb.toStringAsFixed(1)} MB cached';
+  /// The memory the decoded thumbnails take right now. This is RAM only: no
+  /// video or photo on the device is touched by the clear button.
+  String get cacheLabel => '${cacheMb.toStringAsFixed(1)} MB of thumbnails in memory';
 
   SettingsState copyWith({
     bool? startMuted,
@@ -77,10 +79,15 @@ final class SettingsNotifier extends Notifier<SettingsState> {
   static const String _feedOrderKey = 'settings.feedOrder';
   static const String _snapSpeedKey = 'settings.snapSpeed';
 
-  /// Bounds of the swipe speed slider.
-  static const double minSnapSpeed = 0.5;
-  static const double maxSnapSpeed = 1.5;
+  /// Bounds of the swipe speed slider. 0.4 lands a clip in about a quarter of
+  /// a second, 2.0 in about a twentieth, so the ends of the slider are easy to
+  /// tell apart.
+  static const double minSnapSpeed = 0.4;
+  static const double maxSnapSpeed = 2.0;
   static const double defaultSnapSpeed = 1.0;
+
+  /// Steps between the two ends of the slider.
+  static const int snapSpeedSteps = 32;
 
   static const SettingsState _defaults = SettingsState(
     startMuted: true,
@@ -172,11 +179,12 @@ final class SettingsNotifier extends Notifier<SettingsState> {
     _persist();
   }
 
-  void setSnapSpeed(double value) {
+  /// [persist] is false while the finger is still on the slider, so a drag
+  /// does not write the device store on every frame.
+  void setSnapSpeed(double value, {bool persist = true}) {
     final next = value.clamp(minSnapSpeed, maxSnapSpeed).toDouble();
-    if (next == state.snapSpeed) return;
-    state = state.copyWith(snapSpeed: next);
-    _persist();
+    if (next != state.snapSpeed) state = state.copyWith(snapSpeed: next);
+    if (persist) LocalStore.instance.write(_snapSpeedKey, state.snapSpeed);
   }
 
   /// Re-reads the real cache size (cheap) so the row reflects what is actually

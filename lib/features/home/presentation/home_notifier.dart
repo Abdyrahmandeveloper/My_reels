@@ -78,10 +78,7 @@ final homeClipsProvider = Provider<List<ReelClipItem>>((ref) {
     HomeSortMode.shuffle => trueShuffle(videos, seed: home.shuffleSeed),
   };
 
-  final covers = resolvedFolderCovers(
-    library,
-    ref.watch(folderCoverProvider).coverByFolder,
-  );
+  final covers = resolvedFolderCovers(library, ref.watch(folderCoverProvider));
 
   return List<ReelClipItem>.unmodifiable([
     for (final video in ordered)
@@ -97,7 +94,7 @@ final homeStoriesProvider = Provider<List<FolderStory>>((ref) {
   final prefs = ref.watch(libraryPrefsProvider);
   final hidden = prefs.hiddenFolderIds;
   final interactions = ref.watch(interactionsProvider);
-  final pickedCovers = ref.watch(folderCoverProvider).coverByFolder;
+  final pickedCovers = ref.watch(folderCoverProvider);
 
   final stories = <FolderStory>[];
   final allVisible = library.videos
@@ -131,7 +128,7 @@ final homeStoriesProvider = Provider<List<FolderStory>>((ref) {
         .where((video) => !interactions.isHidden(video.id))
         .toList();
     if (folderVideos.isEmpty) continue;
-    final pickedId = pickedCovers[folder.id];
+    final pickedId = pickedCovers.videoIdFor(folder.id);
     GalleryVideo? picked;
     if (pickedId != null) {
       for (final video in folderVideos) {
@@ -146,7 +143,10 @@ final homeStoriesProvider = Provider<List<FolderStory>>((ref) {
         id: folder.id,
         label: folder.name,
         ringTone: index.isEven ? StoryRingTone.primary : StoryRingTone.subtle,
-        cover: picked?.thumbnail ?? folderVideos.first.thumbnail,
+        cover:
+            pickedCovers.imageFor(folder.id) ??
+            picked?.thumbnail ??
+            folderVideos.first.thumbnail,
         clipCount: folderVideos.length.clamp(0, storyClipLimit),
       ),
     );

@@ -52,10 +52,7 @@ class _ActivityScreenState extends ConsumerState<ActivityScreen> {
     final interactions = ref.watch(interactionsProvider);
     final covers = library == null
         ? const <String, MediaImage>{}
-        : resolvedFolderCovers(
-            library,
-            ref.watch(folderCoverProvider).coverByFolder,
-          );
+        : resolvedFolderCovers(library, ref.watch(folderCoverProvider));
 
     final entries = <_ActivityEntry>[];
     if (library != null) {

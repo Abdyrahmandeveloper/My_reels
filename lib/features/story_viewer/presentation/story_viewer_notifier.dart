@@ -58,7 +58,7 @@ final class StoryViewerNotifier extends Notifier<StoryViewerState> {
     if (library == null || library.videos.isEmpty) return;
     final interactions = ref.read(interactionsProvider);
     final hiddenFolders = ref.read(libraryPrefsProvider).hiddenFolderIds;
-    final pickedCovers = ref.read(folderCoverProvider).coverByFolder;
+    final pickedCovers = ref.read(folderCoverProvider);
 
     StorySet? buildSet({
       required String id,
@@ -125,7 +125,7 @@ final class StoryViewerNotifier extends Notifier<StoryViewerState> {
         folder.id,
         likedIds: interactions.likedIds,
       );
-      final pickedId = pickedCovers[folder.id];
+      final pickedId = pickedCovers.videoIdFor(folder.id);
       GalleryVideo? picked;
       if (pickedId != null) {
         for (final video in folderVideos) {
@@ -139,6 +139,7 @@ final class StoryViewerNotifier extends Notifier<StoryViewerState> {
         id: folder.id,
         title: folder.name,
         avatar:
+            pickedCovers.imageFor(folder.id) ??
             picked?.thumbnail ??
             folder.cover?.thumbnail ??
             (folderVideos.firstOrNull?.thumbnail ??

@@ -325,7 +325,7 @@ class _SettingsHeader extends StatelessWidget {
               child: Text('Settings', style: ReelVaultTypography.headlineMd),
             ),
             Text(
-              'v2.4',
+              'v2.0.7',
               style: ReelVaultTypography.monoSm.copyWith(
                 color: tokens.onSurfaceVariant,
               ),
@@ -480,10 +480,14 @@ class _SwipeSpeedSlider extends ConsumerWidget {
               value: speed,
               min: SettingsNotifier.minSnapSpeed,
               max: SettingsNotifier.maxSnapSpeed,
-              divisions: 20,
+              divisions: SettingsNotifier.snapSpeedSteps,
               semanticFormatterCallback: (value) =>
                   '${value.toStringAsFixed(2)} times the default speed',
-              onChanged: (value) =>
+              onChanged: (value) => ref
+                  .read(settingsNotifierProvider.notifier)
+                  .setSnapSpeed(value, persist: false),
+              // Saved once, when the finger leaves the slider.
+              onChangeEnd: (value) =>
                   ref.read(settingsNotifierProvider.notifier).setSnapSpeed(value),
             ),
           ),

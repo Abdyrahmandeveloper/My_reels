@@ -19,7 +19,7 @@ final class FoldersNotifier extends Notifier<FoldersState> {
     final libraryState = ref.watch(libraryProvider);
     final library = libraryState.library;
     final prefs = ref.watch(libraryPrefsProvider);
-    final pickedCovers = ref.watch(folderCoverProvider).coverByFolder;
+    final pickedCovers = ref.watch(folderCoverProvider);
 
     if (library == null) {
       return FoldersState(
@@ -52,7 +52,11 @@ final class FoldersNotifier extends Notifier<FoldersState> {
           statsLabel:
               '${formatClipCount(folderVideos.length)} · ${formatBytes(bytes)}',
           cover:
-              _pickedCover(folderVideos, pickedCovers[folder.id])?.thumbnail ??
+              pickedCovers.imageFor(folder.id) ??
+              _pickedCover(
+                folderVideos,
+                pickedCovers.videoIdFor(folder.id),
+              )?.thumbnail ??
               (folder.cover != null && !interactions.isHidden(folder.cover!.id)
                   ? folder.cover!.thumbnail
                   : folderVideos.first.thumbnail),
@@ -82,7 +86,9 @@ final class FoldersNotifier extends Notifier<FoldersState> {
               '${formatClipCount(likedVideos.length)} · '
               '${formatBytes(likedBytes)}',
           cover:
-              _pickedCover(likedVideos, pickedCovers['liked'])?.thumbnail ??
+              pickedCovers.imageFor('liked') ??
+              _pickedCover(likedVideos, pickedCovers.videoIdFor('liked'))
+                  ?.thumbnail ??
               likedVideos.first.thumbnail,
           clipCount: likedVideos.length,
           path: 'Liked collection',

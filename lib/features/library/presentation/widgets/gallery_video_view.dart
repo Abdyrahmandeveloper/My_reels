@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui';
 
@@ -35,8 +36,10 @@ class GalleryVideoView extends StatefulWidget {
     this.enableGestures = true,
     this.autoLoad = true,
     this.showLoadingIndicator = true,
+    this.showRetryBadge = true,
     this.showPlayIcon = true,
     this.restartOnActivate = true,
+    this.releaseWhenIdle = true,
     this.initialPosition,
     this.onControllerReady,
     this.onTap,
@@ -74,13 +77,22 @@ class GalleryVideoView extends StatefulWidget {
   /// When false the controller is only created after [active] becomes true.
   /// Reels uses this so offscreen pages never hold a decoder.
   final bool autoLoad;
-  final bool showLoadingIndicator;
+      final bool showLoadingIndicator;
 
-  /// Reels hides the play glyph so a swipe never flashes a pause button.
+    /// The story sits under its own tap layer, so a badge there could never be
+    /// tapped: it hides the badge and lets the player retry on its own.
+    final bool showRetryBadge;
+
+    /// Reels hides the play glyph so a swipe never flashes a pause button.
   final bool showPlayIcon;
 
   /// Coming back to a clip always starts it from the first frame.
   final bool restartOnActivate;
+
+  /// Frees the decoder a moment after the clip stops being the one on screen.
+  /// A phone only has a few decoders, and holding every clip that was once on
+  /// screen is what makes the next screen fail to open its video.
+  final bool releaseWhenIdle;
 
   /// Where a freshly loaded player starts (the landscape player resumes the
   /// second the portrait reel was on instead of jumping back to the start).
@@ -103,6 +115,17 @@ class _GalleryVideoViewState extends State<GalleryVideoView>
   bool _needsRestart = false;
   int _loadToken = 0;
   int _retryDelayMs = 400;
+  Timer? _idleTimer;
+
+  /// The clip that is being opened right now, and a clip that arrived while
+  /// another one was still opening. Without the queue the new clip was
+  /// dropped silently and its page stayed on the poster forever.
+  String? _loadingId;
+  bool _reloadPending = false;
+
+  /// The clip id this view claimed in the preload cache. It is released by the
+  /// id it was claimed with, not by the clip that is showing now.
+  String? _claimedId;
 
   @override
   void initState() {
@@ -114,14 +137,21 @@ class _GalleryVideoViewState extends State<GalleryVideoView>
   @override
   void didUpdateWidget(GalleryVideoView oldWidget) {
     super.didUpdateWidget(oldWidget);
+
+    if (oldWidget.active && !widget.active) {
+      _scheduleIdleRelease();
+    } else if (!oldWidget.active && widget.active) {
+      _idleTimer?.cancel();
+    }
     if (oldWidget.video.id != widget.video.id) {
       _loadToken++;
       _retryTimer?.cancel();
       _disposeController();
       _failed = false;
-      _loading = false;
       _needsRestart = true;
       _retryDelayMs = 400;
+      // `_loading` is not cleared here: a previous clip may still be opening.
+      // _load() queues this clip and starts it the moment that one ends.
       if (widget.autoLoad || widget.active) _load();
       return;
     }
@@ -283,7 +313,12 @@ class _GalleryVideoViewState extends State<GalleryVideoView>
   }
 
   Future<void> _load() async {
-    if (_loading || _disposed) return;
+    if (_disposed) return;
+    if (_loading) {
+      // Another clip is still opening. Queue this one instead of dropping it.
+      if (_loadingId != widget.video.id) _reloadPending = true;
+      return;
+    }
     if (!widget.video.isPlayable) {
       // Demo library / desktop: there is no file to decode, so show the
       // poster. The rebuild is deferred because this can run from initState.
@@ -296,11 +331,26 @@ class _GalleryVideoViewState extends State<GalleryVideoView>
       return;
     }
     _loading = true;
+    _loadingId = widget.video.id;
     final token = ++_loadToken;
     var adopted = false;
     VideoPlayerController? created;
     try {
-      final preloaded = VideoPreloadCache.instance.take(widget.video.id);
+      // Waiting for a preload that is already opening this file avoids a
+      // second decoder for the same clip, which is what fails on phones with
+      // a small number of hardware decoders.
+      final preloaded = await VideoPreloadCache.instance.takeOrWait(
+        widget.video.id,
+      );
+      if (preloaded != null && (_disposed || !mounted || token != _loadToken)) {
+        _loading = false;
+        try {
+          await preloaded.dispose();
+        } catch (_) {
+          // Already detached.
+        }
+        return;
+      }
       final VideoPlayerController controller;
       if (preloaded != null &&
           preloaded.value.isInitialized &&
@@ -316,10 +366,7 @@ class _GalleryVideoViewState extends State<GalleryVideoView>
             // Already detached.
           }
         }
-        final file = await widget.video.entity!.file;
-        if (file == null) throw StateError('Video file is unavailable');
-        created = VideoPlayerController.file(file);
-        await created.initialize();
+        created = await _openController(widget.video);
         controller = created;
       }
       if (_disposed || !mounted || token != _loadToken) {
@@ -349,6 +396,7 @@ class _GalleryVideoViewState extends State<GalleryVideoView>
       _controller = controller;
       adopted = true;
       VideoPreloadCache.instance.claim(widget.video.id);
+      _claimedId = widget.video.id;
       _loading = false;
       _failed = false;
       _retryDelayMs = 400;
@@ -362,6 +410,9 @@ class _GalleryVideoViewState extends State<GalleryVideoView>
     } catch (error) {
       _loading = false;
       if (_disposed || !mounted || token != _loadToken) return;
+      debugPrint(
+        'GalleryVideoView: could not open ${widget.video.fileName} ($error)',
+      );
       setState(() => _failed = true);
       _scheduleRetry();
     } finally {
@@ -373,7 +424,42 @@ class _GalleryVideoViewState extends State<GalleryVideoView>
           // Already detached.
         }
       }
+      _loadingId = null;
+      // A clip that arrived during this load starts now.
+      if (_reloadPending && mounted && !_disposed) {
+        _reloadPending = false;
+        _load();
+      }
     }
+  }
+
+  /// Opens one clip. Camera videos are often large, and the gallery plugin
+  /// copies some of those into a cache folder first. When that copy fails the
+  /// original file still plays, so both are tried before giving up.
+  Future<VideoPlayerController> _openController(GalleryVideo video) async {
+    final entity = video.entity!;
+    Object? lastError;
+    for (final source in <Future<File?> Function()>[
+      () => entity.file,
+      () => entity.originFile,
+    ]) {
+      VideoPlayerController? controller;
+      try {
+        final file = await source();
+        if (file == null) continue;
+        controller = VideoPlayerController.file(file);
+        await controller.initialize();
+        return controller;
+      } catch (error) {
+        lastError = error;
+        try {
+          await controller?.dispose();
+        } catch (_) {
+          // Already detached.
+        }
+      }
+    }
+    throw StateError('This video could not be opened ($lastError)');
   }
 
   /// A decoder can be busy for a moment while another clip is released. The
@@ -384,10 +470,27 @@ class _GalleryVideoViewState extends State<GalleryVideoView>
     _retryTimer?.cancel();
     final delay = _retryDelayMs;
     _retryDelayMs = math.min(_retryDelayMs * 2, 5000);
+    // After a couple of failed opens the phone is probably out of decoders:
+    // give the warm players back before the next try.
+    if (delay >= 1600) VideoPreloadCache.instance.clear();
     _retryTimer = Timer(Duration(milliseconds: delay), () {
       if (!mounted || _disposed || _loading || !widget.active) return;
       setState(() => _failed = false);
       _load();
+    });
+  }
+
+  /// Gives the decoder back once the clip has been off screen for a moment.
+  /// Coming back reloads it, which is cheap next to a screen that cannot open
+  /// its video at all.
+  void _scheduleIdleRelease() {
+    _idleTimer?.cancel();
+    if (!widget.releaseWhenIdle) return;
+    _idleTimer = Timer(const Duration(milliseconds: 2500), () {
+      if (!mounted || _disposed || widget.active) return;
+      _loadToken++;
+      _disposeController();
+      setState(() {});
     });
   }
 
@@ -404,7 +507,8 @@ class _GalleryVideoViewState extends State<GalleryVideoView>
     final controller = _controller;
     _controller = null;
     _verifyTimer?.cancel();
-    VideoPreloadCache.instance.releaseClaim(widget.video.id);
+    VideoPreloadCache.instance.releaseClaim(_claimedId ?? widget.video.id);
+    _claimedId = null;
     if (controller == null) return;
     PlaybackCoordinator.instance.release(controller);
     try {
@@ -438,6 +542,7 @@ class _GalleryVideoViewState extends State<GalleryVideoView>
     _loadToken++;
     _verifyTimer?.cancel();
     _retryTimer?.cancel();
+    _idleTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     _disposeController();
     super.dispose();
@@ -479,7 +584,7 @@ class _GalleryVideoViewState extends State<GalleryVideoView>
               child: CircularProgressIndicator(strokeWidth: 2),
             ),
           ),
-        if (widget.showLoadingIndicator && _failed)
+        if (widget.showLoadingIndicator && widget.showRetryBadge && _failed)
           Center(
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,

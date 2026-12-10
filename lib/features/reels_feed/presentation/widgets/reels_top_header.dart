@@ -350,10 +350,7 @@ Future<void> showFeedFoldersSheet(BuildContext context, WidgetRef ref) {
             const <GalleryFolder>[];
         final covers = library == null
             ? const <String, MediaImage>{}
-            : resolvedFolderCovers(
-                library,
-                sheetRef.watch(folderCoverProvider).coverByFolder,
-              );
+            : resolvedFolderCovers(library, sheetRef.watch(folderCoverProvider));
 
         void toggleFolder(String folderId) {
           sheetRef

@@ -44,6 +44,26 @@ class VideoPreloadCache {
   /// clip still has to be loaded from scratch.
   VideoPlayerController? take(String videoId) => _ready.remove(videoId);
 
+  /// Takes the warm controller for [videoId], or waits a short moment for a
+  /// preload that is already opening the same file.
+  ///
+  /// Opening a second decoder for a clip that is being warmed up is what fails
+  /// on phones that only expose a few hardware decoders, so a page waits for
+  /// the preload instead of racing it.
+  Future<VideoPlayerController?> takeOrWait(
+    String videoId, {
+    Duration timeout = const Duration(milliseconds: 900),
+  }) async {
+    final ready = _ready.remove(videoId);
+    if (ready != null) return ready;
+    if (!_inFlight.contains(videoId)) return null;
+    final deadline = DateTime.now().add(timeout);
+    while (_inFlight.contains(videoId) && DateTime.now().isBefore(deadline)) {
+      await Future<void>.delayed(const Duration(milliseconds: 40));
+    }
+    return _ready.remove(videoId);
+  }
+
   Future<void> preload(GalleryVideo video, {bool muted = false}) async {
     if (!video.isPlayable ||
         _ready.containsKey(video.id) ||
