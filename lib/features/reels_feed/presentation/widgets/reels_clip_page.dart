@@ -198,14 +198,14 @@ class _ReelsClipPageState extends ConsumerState<ReelsClipPage> {
               ),
             ),
           ),
-        // Press and hold above the like rail to play at 2x. The area reaches
-        // down towards the like button so a longer press (or a lower grip on
-        // a tall phone) also speeds the clip up.
+        // Press and hold above the like rail to play at 2x. The area stops
+        // short of the like button: 80% of the old height, so the button
+        // under it stays easy to hit.
         Positioned(
           top: 92,
           right: 0,
           width: 96,
-          height: 296,
+          height: 237,
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTap: () {},
