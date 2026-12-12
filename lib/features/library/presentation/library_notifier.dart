@@ -63,9 +63,14 @@ final class LibraryNotifier extends Notifier<LibraryState> {
     if (state.isReady && !force) return;
 
     final token = ++_loadToken;
-    state = const LibraryState(
+    // A rescan keeps the clips the app already has. Emptying the library here
+    // made every feed blank for a moment, and the Reels feed came back at the
+    // first clip after a delete.
+    state = LibraryState(
       status: LibraryStatus.loading,
       progress: GalleryScanProgress.idle,
+      library: state.library,
+      permission: state.permission,
     );
 
     final result = await _repository.load(

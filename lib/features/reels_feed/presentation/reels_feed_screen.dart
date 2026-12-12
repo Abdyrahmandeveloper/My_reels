@@ -36,6 +36,12 @@ class _ReelsFeedScreenState extends ConsumerState<ReelsFeedScreen>
   String? _preloadKey;
   Timer? _preloadTimer;
   bool _jumpScheduled = false;
+
+  /// True while the page view has to be put back on [_pageIndex] after it was
+  /// built again from the top of the list (the feed emptied for a moment, or
+  /// the feed itself changed). The first report of a rebuilt page view is the
+  /// first clip; taking it would move the anchor to the top of the feed.
+  bool _restoringPage = false;
   bool _routeVisible = true;
   bool _routeSubscribed = false;
 
@@ -94,12 +100,8 @@ class _ReelsFeedScreenState extends ConsumerState<ReelsFeedScreen>
     _pageIndex = target;
     _anchorClipId = clips.isEmpty ? null : clips[target].id;
     _preloadKey = null;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !_controller.hasClients) return;
-      final page = _controller.page ?? 0;
-      if ((page - target).abs() < 0.01) return;
-      _controller.jumpToPage(target);
-    });
+    _restoringPage = true;
+    _scheduleJump(target);
   }
 
   /// Keeps the visible clip under the finger when the list itself changes
@@ -119,23 +121,44 @@ class _ReelsFeedScreenState extends ConsumerState<ReelsFeedScreen>
     }
     _anchorClipId = clips[target].id;
 
-    if (!_controller.hasClients) return;
+    // The page view is not on screen yet: it was rebuilt from the top after
+    // the feed emptied (a delete rescans the library). Put it back on the
+    // saved page as soon as it exists.
+    if (!_controller.hasClients) {
+      _restoringPage = true;
+      _scheduleJump(target);
+      return;
+    }
     if (_controller.position.isScrollingNotifier.value) return;
     final current = _controller.page;
     if (current == null || (current - target).abs() < 0.05) return;
     _scheduleJump(target);
   }
 
-  void _scheduleJump(int target) {
+  void _scheduleJump(int target, {int attempt = 0}) {
     if (_jumpScheduled) return;
     _jumpScheduled = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _jumpScheduled = false;
-      if (!mounted || !_controller.hasClients) return;
-      if (_controller.position.isScrollingNotifier.value) return;
+      if (!mounted) return;
+      if (!_controller.hasClients) {
+        // The page view is built one frame later when the feed comes back.
+        if (attempt < 4) {
+          _scheduleJump(target, attempt: attempt + 1);
+        } else {
+          _restoringPage = false;
+        }
+        return;
+      }
+      if (_controller.position.isScrollingNotifier.value) {
+        _restoringPage = false;
+        return;
+      }
       final current = _controller.page;
-      if (current != null && (current - target).abs() < 0.05) return;
-      _controller.jumpToPage(target);
+      if (current == null || (current - target).abs() >= 0.05) {
+        _controller.jumpToPage(target);
+      }
+      _restoringPage = false;
     });
   }
 
@@ -278,6 +301,10 @@ class _ReelsFeedScreenState extends ConsumerState<ReelsFeedScreen>
           itemCount: clips.length,
           onPageChanged: (index) {
             if (index < 0 || index >= clips.length) return;
+            // A page view that was just built reports the first clip before
+            // the saved page is restored. Ignore that report, or the feed
+            // would stay at the top after a delete.
+            if (_restoringPage && index != _pageIndex) return;
             setState(() {
               _pageIndex = index;
               _anchorClipId = clips[index].id;
